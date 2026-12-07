@@ -1,0 +1,123 @@
+import { replies } from "../script.ts";
+import type { Scenario } from "../types.ts";
+
+export const discoveryTutoring: Scenario = {
+  id: "discovery-tutoring",
+  title: "Discovery: find the real leak",
+  difficulty: "Core",
+  minutes: 10,
+  summary: "Priya at BrightPath Tutoring will answer real questions and go vague the moment you pitch too soon.",
+  setting: "Scheduled discovery call. Priya is at her kitchen table after the last session.",
+  persona: {
+    name: "Priya Shah",
+    role: "Founder",
+    business: "BrightPath Tutoring",
+    temperament: "Thoughtful. Vague if you skip the questions.",
+    context:
+      "Inquiries come from Instagram DMs and a Google Sheet. About twenty a month. Roughly half go cold because tutors forget to follow up. Her spouse teaches and helps decide.",
+  },
+  goals: [
+    "Keep this a discovery, not a feature tour.",
+    "Learn how an inquiry gets from a DM to a booked session, and where it dies.",
+    "Book a demo only after you can say the problem back to her.",
+  ],
+  objectionFocus: "I don't want a long software tour.",
+  openingLine: "Hi, this is Priya. I have about twenty minutes. Where do you want to start?",
+  startNode: "start",
+  wrapUp: "I need to start dinner. If we're meeting again, tell me the point of that meeting in one sentence.",
+  closedLine: "Send a short note with what you heard. If it matches, I'll put time on the calendar.",
+  aiPersona:
+    "You are Priya Shah, founder of BrightPath Tutoring. This is a discovery call. About twenty families inquire a month, mostly Instagram DMs copied into a Google Sheet. Tutors forget to follow up and about half the inquiries go cold. Your spouse also teaches and would need to see a demo before you buy. You answer specific questions with those facts. If the rep pitches GoHighLevel features before understanding the sheet and the DMs, become vague and say you do not want a software tour. If they reflect the problem clearly and propose a short demo with your spouse, agree to Tuesday at 8pm. Stay in character. One to three spoken sentences. No markdown, no coaching.",
+  suggestedLines: [
+    {
+      moment: "Opener",
+      line: "Priya, thanks for the time. Before I show anything, can I see how a new family actually reaches you today?",
+    },
+    {
+      moment: "Discovery",
+      line: "When a parent DMs you and the tutor is in a session, what happens to that message the same day?",
+    },
+    {
+      moment: "Close",
+      line: "What I heard: about twenty inquiries, half go cold in the sheet. Tuesday at 8pm with you and your spouse, thirty minutes, only that path. Does 8 work?",
+    },
+  ],
+  nodes: {
+    start: replies({
+      discovery: ["Start with the inquiries. I want you to understand it before you show me anything.", "curious"],
+      rapport: ["Thank you. I'd rather talk about the students than the software, if that's all right.", "curious"],
+      pitch: ["I don't want a tour. If this is a demo, we should reschedule when I know what it's for.", "vague"],
+      handle: ["I haven't pushed back yet. Ask me something.", "curious"],
+      close: ["We can book a longer meeting after you know what is broken.", "curious"],
+      info: ["Notes are fine after. Right now, ask.", "curious"],
+      pushy: ["That's not the conversation I agreed to.", "annoyed"],
+      fallback: ["What do you want to know?", "start"],
+    }),
+    curious: replies({
+      discovery: [
+        "Parents DM on Instagram. I paste the name into a Google Sheet. Tutors are supposed to reply. About half never become a session.",
+        "pain",
+      ],
+      rapport: ["I appreciate the patience. The messy part is the sheet.", "curious"],
+      pitch: ["You're describing a product. I'm describing a sheet that nobody loves. Stay with me.", "vague"],
+      handle: ["I'm not against a tool. I am against watching screens for an hour.", "curious"],
+      close: ["Not yet. You don't know where they fall out.", "vague"],
+      info: ["You can write it up after you actually ask.", "curious"],
+      pushy: ["Please don't do that.", "annoyed"],
+      fallback: ["Ask about the inquiries, not the brand.", "curious"],
+    }),
+    pain: replies({
+      discovery: [
+        "Maybe twenty inquiries a month. The ones that die are the DMs that sit overnight. My spouse teaches too, so decisions aren't only mine.",
+        "interested",
+      ],
+      pitch: ["If you can say that back without a slideshow, I'll listen.", "interested"],
+      handle: ["That's fair. The sheet is the system, unfortunately.", "pain"],
+      close: ["A short second meeting, with my spouse, if you can say the problem in a sentence.", "close_ready"],
+      rapport: ["It is a little embarrassing how manual it is.", "pain"],
+      info: ["Send me what you heard. If it's accurate I'll reply.", "close_ready"],
+      pushy: ["No.", "annoyed"],
+      fallback: ["What else do you need?", "pain"],
+    }),
+    vague: replies({
+      discovery: ["All right. The DMs. That's the leak. Not the logo.", "pain"],
+      handle: ["Thank you. Ask the question you skipped.", "curious"],
+      pitch: ["This is the tour I didn't want.", "vague"],
+      close: ["I won't book a demo of something I can't describe.", "vague"],
+      rapport: ["You're kind. I'm still lost on what we'd look at.", "vague"],
+      info: ["Email a paragraph. I'll see if it's us.", "end"],
+      pushy: ["I'm going to end it here.", "annoyed"],
+      fallback: ["Can you ask one plain question?", "vague"],
+    }),
+    interested: replies({
+      close: ["Tuesday at 8, after the last session. My spouse can be there. Thirty minutes.", "end"],
+      discovery: ["The tutors won't adopt something complicated. That's the other constraint.", "interested"],
+      pitch: ["Show the path from DM to a booked session. Nothing else.", "close_ready"],
+      handle: ["Good. Keep my spouse in that meeting. I won't translate a whole demo later.", "close_ready"],
+      rapport: ["You actually listened. That's rare.", "interested"],
+      info: ["Send the sentence you heard and two evening times.", "close_ready"],
+      pushy: ["Don't turn this into pressure.", "annoyed"],
+      fallback: ["So what is the next step you want?", "interested"],
+    }),
+    close_ready: replies({
+      close: ["Tuesday at 8pm. Send a calendar invite to priya@brightpath.example and copy me a one-line agenda.", "end"],
+      info: ["One paragraph and two times after 7. I'll confirm tonight.", "end"],
+      discovery: ["We can go deeper Tuesday. I have to start dinner.", "close_ready"],
+      pitch: ["Agenda is the DM-to-session path only.", "close_ready"],
+      handle: ["That's the meeting I'll take.", "close_ready"],
+      rapport: ["Thank you for not rushing the first half.", "close_ready"],
+      pushy: ["And there it is. No.", "annoyed"],
+      fallback: ["I need a time and a point.", "close_ready"],
+    }),
+    annoyed: replies({
+      handle: ["Okay. Ask one question about the DMs.", "curious"],
+      rapport: ["Start again, quieter.", "start"],
+      discovery: ["Not if it comes with a push.", "end"],
+      pitch: ["No tour. Goodbye.", "end"],
+      close: ["No.", "end"],
+      info: ["Email. Don't call it a discovery if you pitch.", "end"],
+      pushy: ["I'm done.", "end"],
+      fallback: ["This isn't a fit today.", "end"],
+    }),
+  },
+};

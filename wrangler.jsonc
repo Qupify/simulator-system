@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sales-simulator",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  // Small internal tool: keep every invocation so a failed practice call is visible.
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "ai": {
+    "binding": "AI",
+    // Workers AI has no local simulator. `remote: true` is the real binding.
+    // `npm run dev` turns remote bindings off unless WRANGLER_REMOTE=1, and the
+    // call falls back to the practice script when the model is unreachable.
+    "remote": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sales-simulator",
+      // Local dev works with this placeholder. Replace it with the id from
+      // `npm run db:create` before `db:migrate:remote` or `npm run deploy`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // The value lives in .dev.vars locally and in `wrangler secret put` when deployed.
+  // An empty value leaves the floor open. A non-empty value requires the code at join.
+  "secrets": {
+    "required": ["TEAM_ACCESS_CODE"]
+  }
+}
