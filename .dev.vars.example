@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars (Wrangler loads it for local dev; it is gitignored).
+# Leave the value empty to let anyone join by name.
+# Set a shared code to keep random visitors out of the team floor.
+# Production: npx wrangler secret put TEAM_ACCESS_CODE
+TEAM_ACCESS_CODE=

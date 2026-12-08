@@ -1,0 +1,107 @@
+import { replies } from "../script.ts";
+import type { Scenario } from "../types.ts";
+
+export const closeFitness: Scenario = {
+  id: "close-fitness",
+  title: "Close: book the next appointment",
+  difficulty: "Core",
+  minutes: 8,
+  summary: "Discovery is already done with Taylor at Brooks Boutique Fitness. The only job is a clear next step. Vague endings get a soft stall.",
+  setting: "Phone call at the end of a good discovery. Taylor is in the office before the evening classes.",
+  persona: {
+    name: "Taylor Brooks",
+    role: "Owner",
+    business: "Brooks Boutique Fitness",
+    temperament: "Warm, ready, will drift if you don't ask.",
+    context:
+      "About forty trials a month. Around fifteen never book a consult. Taylor already told you that. They do not need another discovery. They need a working session on the calendar.",
+  },
+  goals: [
+    "Summarize the fifteen lost consults in their words.",
+    "Ask for the working session directly.",
+    "Handle 'let me think about it' by offering a specific time, not a softer maybe.",
+  ],
+  objectionFocus: "Let me think about it.",
+  openingLine: "Okay. You understand the trial thing. What happens next?",
+  startNode: "start",
+  wrapUp: "Classes start soon. Are we putting a working session on the calendar or are you sending me homework?",
+  closedLine: "If I have to think about it with nothing on the calendar, it'll wait until next month. Your call.",
+  aiPersona:
+    "You are Taylor Brooks, owner of Brooks Boutique Fitness. Discovery already happened. About forty people start a trial each month and about fifteen never book a consult. You are warm and you want a next step. If the rep summarizes that number and offers a specific working session, agree to Tuesday at 9am. If they say 'let me know', 'no rush', or 'I'll send some info' without a time, stall with 'let me think about it'. If they then acknowledge the stall and put a real time back on the table, accept Tuesday at 9. Stay in character. One to three spoken sentences. No markdown, no coaching.",
+  suggestedLines: [
+    {
+      moment: "Summary",
+      line: "You get about forty trials a month, and fifteen of them never book the consult. That's the leak we'd work on first.",
+    },
+    {
+      moment: "Ask",
+      line: "The next step is a 45-minute working session to set the trial follow-up. Tuesday at 9, before classes. Does 9 work?",
+    },
+    {
+      moment: "Stall",
+      line: "Thinking it over is fair. Let's put Tuesday at 9 on the calendar so the thinking has a finish line. If you hate the plan, we cancel. I'll send the invite.",
+    },
+  ],
+  nodes: {
+    start: replies({
+      close: ["Tuesday morning before classes could work. How long, and what are we doing?", "interested"],
+      discovery: ["We already covered it. Forty trials, fifteen don't book. Don't re-interview me.", "ready"],
+      pitch: ["I don't need the features again. I need to know the next meeting.", "ready"],
+      handle: ["I'm not objecting. I'm waiting for you to ask.", "ready"],
+      rapport: ["You were easy to talk to. So what's the move?", "ready"],
+      info: ["If all I get is an email, I'll think about it and it'll slip.", "stall"],
+      pushy: ["Don't hard-close me. Just be clear.", "annoyed"],
+      fallback: ["What are you asking me to do?", "start"],
+    }),
+    ready: replies({
+      close: ["Tuesday at 9. Forty-five minutes. Send the invite to taylor@brooksboutique.example.", "end"],
+      discovery: ["Fifteen lost consults. You can stop asking. Book the work.", "ready"],
+      pitch: ["The follow-up text after a trial. That's the session. Book it.", "interested"],
+      handle: ["Yes, say the number back and then give me a time.", "interested"],
+      rapport: ["I like you. I still need a time or this dies.", "ready"],
+      info: ["Info without a meeting is how this becomes a maybe.", "stall"],
+      pushy: ["Too sharp. Ask like a person.", "annoyed"],
+      fallback: ["Do you want Tuesday or not?", "ready"],
+    }),
+    interested: replies({
+      close: ["Tuesday at 9 works. I'll move the front-desk huddle. Send the invite.", "end"],
+      discovery: ["We can look at the trial form during the session. Not now.", "interested"],
+      pitch: ["Keep the session on the fifteen who don't book. I'll get bored if you widen it.", "close_ready"],
+      handle: ["Good. A finish line is better than 'think it over' with no date.", "close_ready"],
+      rapport: ["You heard me. That's why I'm still on the phone.", "interested"],
+      info: ["Send the agenda with the invite. One screen, not a packet.", "close_ready"],
+      pushy: ["Don't add a discount to shove me.", "annoyed"],
+      fallback: ["Name the time.", "interested"],
+    }),
+    stall: replies({
+      handle: ["If you put a real time on it, I'll stop hiding behind 'let me think'.", "close_ready"],
+      close: ["Tuesday at 9. If I need to cancel, I will. At least it's real.", "end"],
+      discovery: ["Thinking isn't the issue. A fuzzy next step is.", "stall"],
+      info: ["Another email won't help. A time might.", "stall"],
+      pitch: ["You're talking me out of the urgency I already had.", "stall"],
+      rapport: ["I know you don't want to push. Ask anyway.", "stall"],
+      pushy: ["Now I actually want to think about it. Alone.", "annoyed"],
+      fallback: ["Let me think about it.", "stall"],
+    }),
+    close_ready: replies({
+      close: ["Tuesday at 9am. Invite's enough. I'll accept before I leave tonight.", "end"],
+      info: ["Invite plus three bullets. I'll accept tonight.", "end"],
+      handle: ["Yes. That's a clean ask.", "close_ready"],
+      discovery: ["Save it for Tuesday. The 5pm class is about to fill.", "close_ready"],
+      pitch: ["Trial follow-up only. Write that in the title.", "close_ready"],
+      rapport: ["Thanks for making it easy.", "close_ready"],
+      pushy: ["Ease off and send the invite.", "close_ready"],
+      fallback: ["Tuesday morning, or I'm thinking about it forever.", "close_ready"],
+    }),
+    annoyed: replies({
+      handle: ["Okay. Ask once, cleanly, for a time.", "ready"],
+      rapport: ["Try that again without the shove.", "start"],
+      close: ["Not when it sounds like a script.", "stall"],
+      pitch: ["No.", "end"],
+      info: ["Email. I'll get to it when I get to it.", "end"],
+      discovery: ["We did discovery. I'm not doing it angry.", "end"],
+      pushy: ["I'm out.", "end"],
+      fallback: ["This got worse. Let's stop.", "end"],
+    }),
+  },
+};
