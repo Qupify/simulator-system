@@ -7,3 +7,6 @@ TEAM_ACCESS_CODE=
 # Leave unset and live checks stay off. Never commit a real token.
 # Production: npx wrangler secret put GHL_PIT
 # GHL_PIT=
+# Manager record book. Empty or omitted keeps that page locked.
+# Production: npx wrangler secret put MANAGER_CODE
+# MANAGER_CODE=

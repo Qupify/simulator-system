@@ -118,6 +118,14 @@ export function SandboxWorkspace() {
   const current = mission && state ? mission.steps.find((step) => !step.check(state)) : undefined;
 
   useEffect(() => {
+    if (!mission) return;
+    void api("/api/sandbox/runs", {
+      method: "POST",
+      body: JSON.stringify({ missionId: mission.id, hints: hints.length, mistakes }),
+    }).catch(() => undefined);
+  }, [mission, hints.length, mistakes]);
+
+  useEffect(() => {
     if (!mission || !state || !finished || posted.current) return;
     posted.current = true;
     const seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
