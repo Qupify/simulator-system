@@ -68,6 +68,9 @@ export function TeamPage() {
                   <dd>{person.missionAverage === null ? "—" : person.missionAverage}</dd>
                 </div>
               </dl>
+              <p className="quiet">
+                Live GHL {person.livePassed} passed{person.liveAverage === null ? "" : ` · avg ${person.liveAverage}`}
+              </p>
             </Link>
           );
         })}
@@ -130,6 +133,26 @@ export function TraineePage() {
                   <strong>{mission.title}</strong>
                   <small>
                     {formatWhen(mission.completedAt)} · {mission.score} · {mission.hints} hints · {mission.mistakes} early checks
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section>
+        <h2>Live GHL</h2>
+        {data.liveMissions.length === 0 ? (
+          <p className="quiet">No live attempts yet.</p>
+        ) : (
+          <ul className="plain-list">
+            {data.liveMissions.map((mission) => (
+              <li key={mission.id}>
+                <span>
+                  <strong>{mission.title}</strong>
+                  <small>
+                    Live GHL · {mission.mode === "self" ? "Self-check" : "API check"} · {mission.status}
+                    {mission.score === null ? "" : ` · ${mission.score}`} · {mission.marker}
                   </small>
                 </span>
               </li>

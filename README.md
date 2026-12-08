@@ -55,7 +55,7 @@ The migration command asks you to confirm. Say yes.
 
 1. `npx wrangler login`
 2. The D1 binding in `wrangler.jsonc` is `sales-simulator` (`09c381bd-0d74-4631-9589-5db86e38ce6f`). Do not create a second database.
-3. Apply new migrations. `0001_init.sql` is already recorded remotely. `0002_sandbox.sql` adds the practice workspace:
+3. Apply new migrations. `0001_init.sql` is already recorded remotely. Later files add the practice workspace (`0002_sandbox.sql`) and live mission attempts (`0003_live_ghl.sql`):
 
    ```bash
    npm run db:migrate:remote
@@ -106,5 +106,6 @@ Progress, quiz attempts, and scorecards are in D1, not in those files.
 - **Learn.** Eight modules. A lesson is steps plus tips. The module ends in a short quiz.
 - **Practice.** Nine calls: cold call, inbound follow-up, discovery, demo, price, "send me info", "I have a website person", partner, and close. Text chat, plus mic and spoken replies in Chrome or Edge.
 - **Scorecard.** Rapport, discovery, objections, value, and close, with a summary, fixes, better lines, and the transcript. The card says whether the coaching model or the built-in rubric scored it.
-- **Sandbox.** A practice copy of a client workspace (Harbor Studio) with guided missions for the dashboard, inbox, calendars, contacts, pipeline, payments, marketing, automation, sites, memberships, reviews, reporting, and settings. Scores land on the team board.
+- **Sandbox.** Harbor Studio, a practice copy of a client workspace. Scores land on the team board.
+- **Live GHL.** Missions in the real LP7 Demo sub-account. The Worker only reads records that carry the trainee's marker. Set `GHL_PIT` with `npx wrangler secret put GHL_PIT`. `GHL_LOCATION_ID` is already a var in `wrangler.jsonc`. Leave the token unset and live checks stay off.
 - **Team.** Every name on the floor, then a person's modules, call scores, and sandbox missions.

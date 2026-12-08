@@ -83,6 +83,7 @@ export type ModuleDetail = {
     quizBest: { score: number; total: number } | null;
     quizAttempts: number;
     practiceMissions: { id: string; title: string; area: string; areaLabel: string; summary: string }[];
+    liveMissions: { id: string; title: string; area: string; mode: string; summary: string }[];
   };
 };
 
@@ -179,6 +180,8 @@ export type TeamResponse = {
     simulationAverage: number | null;
     missionsCompleted: number;
     missionAverage: number | null;
+    livePassed: number;
+    liveAverage: number | null;
   }[];
 };
 
@@ -217,6 +220,18 @@ export type TraineeDetail = {
     hints: number;
     mistakes: number;
     completedAt: string;
+  }[];
+  liveMissions: {
+    id: string;
+    missionId: string;
+    title: string;
+    marker: string;
+    mode: string;
+    status: string;
+    score: number | null;
+    detail: string | null;
+    startedAt: string;
+    completedAt: string | null;
   }[];
 };
 

@@ -7,6 +7,7 @@ const links = [
   { to: "/learn", label: "Learn", end: false },
   { to: "/practice", label: "Practice", end: false },
   { to: "/sandbox", label: "Sandbox", end: false },
+  { to: "/live", label: "Live GHL", end: false },
   { to: "/team", label: "Team", end: false },
 ];
 
