@@ -105,6 +105,32 @@ export const contacts: Module = {
         "Do not put a credit card, password, or full intake of personal health details in a sales note.",
       ],
     },
+    {
+      id: "contacts-book",
+      title: "Book the appointment on the contact",
+      minutes: 7,
+      objective: "Add the appointment from the contact record, not from the Calendars page.",
+      steps: [
+        {
+          title: "Open the contact",
+          detail:
+            "Contacts → search → open the person you just spoke with. Booking starts here so the appointment lands on the record you were looking at.",
+        },
+        {
+          title: "Appointments, then + Add",
+          detail:
+            "On the contact, open the Appointments tab in the right-hand section and click + Add. That is the contact path. Calendars → a time slot is a different door and is not this step. Conversations uses a calendar icon instead.",
+        },
+        {
+          title: "Pick the calendar, the contact, and the time",
+          detail:
+            "In the book appointment window, choose the calendar, confirm the contact is still the one you opened, set the title and the start time, then save. If a confirmation can text them, do not save it against a real customer during practice.",
+        },
+      ],
+      tips: [
+        "Say the time back in their timezone before you click save. The contact's zone wins over yours.",
+      ],
+    },
   ],
   quiz: [
     {

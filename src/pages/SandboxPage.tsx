@@ -262,6 +262,8 @@ function Screen({ area }: { area: AreaId }) {
       return <DashboardScreen />;
     case "conversations":
       return <ConversationScreen />;
+    case "calling":
+      return <CallingScreen />;
     case "calendars":
       return <CalendarScreen />;
     case "contacts":
@@ -514,6 +516,233 @@ function CalendarScreen() {
   );
 }
 
+function CallingScreen() {
+  const { state, dispatch, hintTarget } = useBox();
+  const calling = state.calling;
+  const jordanCall = [...calling.calls].reverse().find((call) => call.contactId === "contact-jordan");
+  return (
+    <div className="work">
+      <header className="work-head">
+        <h2>Calling</h2>
+        <p className="quiet">Practice controls. Nothing here dials a real number.</p>
+      </header>
+      <label className={ring(hintTarget, "call-from")} data-hint="call-from">
+        Calling From
+        <select value={calling.fromNumberId} onChange={(event) => dispatch({ type: "setCallingFrom", numberId: event.target.value })}>
+          <option value="">Choose a number</option>
+          {state.phoneNumbers.map((phone) => (
+            <option key={phone.id} value={phone.id}>
+              {phone.label} · {phone.number}
+            </option>
+          ))}
+        </select>
+      </label>
+      <form
+        className={ring(hintTarget, "call-dialer")}
+        data-hint="call-dialer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          dispatch({ type: "placeCall", contactId: String(form.get("contactId") ?? ""), origin: "dialer" });
+        }}
+      >
+        <h3>Web dialer</h3>
+        <select name="contactId" required defaultValue="contact-jordan">
+          {state.contacts.map((contact) => (
+            <option key={contact.id} value={contact.id}>
+              {contact.firstName} {contact.lastName}
+            </option>
+          ))}
+        </select>
+        <button className="btn" type="submit">
+          Dial
+        </button>
+      </form>
+      <form
+        className={ring(hintTarget, "call-contact")}
+        data-hint="call-contact"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          dispatch({ type: "placeCall", contactId: String(form.get("contactId") ?? ""), origin: "contact" });
+        }}
+      >
+        <h3>Call on this contact</h3>
+        <select name="contactId" required defaultValue="contact-jordan">
+          {state.contacts.map((contact) => (
+            <option key={contact.id} value={contact.id}>
+              {contact.firstName} {contact.lastName}
+            </option>
+          ))}
+        </select>
+        <button className="btn secondary" type="submit">
+          Call
+        </button>
+      </form>
+      <section className={ring(hintTarget, "call-queue")} data-hint="call-queue">
+        <h3>Manual Actions</h3>
+        <ul className="task-list">
+          {calling.queue.map((item) => (
+            <li key={item.id}>
+              <span>
+                {nameOf(state, item.contactId)}
+                {item.done ? " · done" : item.started ? " · in progress" : ""}
+              </span>
+              <button className="btn secondary" type="button" onClick={() => dispatch({ type: "startQueue", queueId: item.id })}>
+                Let's Start
+              </button>
+              <button className="btn secondary" type="button" onClick={() => dispatch({ type: "completeQueue", queueId: item.id })}>
+                Done
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className={ring(hintTarget, "call-device")} data-hint="call-device">
+        <h3>HighLevel mobile app</h3>
+        <p className="quiet">LeadConnector is the same app family.</p>
+        <button className="btn secondary" type="button" onClick={() => dispatch({ type: "setDevice", device: "mobile" })}>
+          {calling.device === "mobile" ? "On the phone" : "Switch to the phone"}
+        </button>
+        <button
+          className={hintTarget === "call-mobile" ? "btn hint-ring" : "btn"}
+          data-hint="call-mobile"
+          type="button"
+          onClick={() => dispatch({ type: "placeCall", contactId: "contact-jordan", origin: "mobile" })}
+        >
+          Call Jordan
+        </button>
+      </section>
+      <section className="sheet">
+        <h3>Where the call rings</h3>
+        <button className={ring(hintTarget, "call-outbound")} data-hint="call-outbound" type="button" onClick={() => dispatch({ type: "setOutboundBrowser" })}>
+          {calling.outbound === "browser" ? "Outbound: browser softphone" : "Use the browser softphone"}
+        </button>
+        <form
+          className={ring(hintTarget, "call-forward")}
+          data-hint="call-forward"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            dispatch({ type: "setForwardNumber", number: String(form.get("number") ?? "") });
+          }}
+        >
+          <input name="number" placeholder="Forward inbound to 555-0199" required />
+          <button className="btn secondary" type="submit">
+            Save forwarding
+          </button>
+        </form>
+      </section>
+      <form
+        className={ring(hintTarget, "call-missed")}
+        data-hint="call-missed"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          dispatch({ type: "setMissedText", message: String(form.get("message") ?? "") });
+        }}
+      >
+        <h3>Missed-call text back</h3>
+        <input name="message" placeholder="Sorry we missed you" required />
+        <button className="btn secondary" type="submit">
+          Save text
+        </button>
+      </form>
+      <form
+        className={ring(hintTarget, "call-greeting")}
+        data-hint="call-greeting"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          dispatch({ type: "setVoicemailGreeting", name: String(form.get("name") ?? "") });
+          event.currentTarget.reset();
+        }}
+      >
+        <h3>Voicemail greeting</h3>
+        <input name="name" placeholder="Harbor greeting" required />
+        <button className="btn secondary" type="submit">
+          Save greeting
+        </button>
+      </form>
+      <form
+        className={ring(hintTarget, "call-drop")}
+        data-hint="call-drop"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          dispatch({ type: "saveVoicemailDrop", name: String(form.get("name") ?? "") });
+          event.currentTarget.reset();
+        }}
+      >
+        <h3>Voicemail drop draft</h3>
+        <input name="name" placeholder="Practice drop" required />
+        <button className="btn secondary" type="submit">
+          Save draft
+        </button>
+      </form>
+      <form
+        className={ring(hintTarget, "call-recording")}
+        data-hint="call-recording"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          dispatch({ type: "setRecording", announcement: String(form.get("announcement") ?? "") });
+        }}
+      >
+        <h3>Call recording</h3>
+        <input name="announcement" placeholder="This call is recorded" required />
+        <button className="btn secondary" type="submit">
+          Turn recording on
+        </button>
+      </form>
+      {jordanCall ? (
+        <form
+          className={ring(hintTarget, "call-disposition")}
+          data-hint="call-disposition"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            dispatch({ type: "setDisposition", callId: jordanCall.id, disposition: String(form.get("disposition") ?? "") });
+          }}
+        >
+          <h3>Disposition</h3>
+          <select name="disposition" required defaultValue="Follow Up">
+            <option>Follow Up</option>
+            <option>Qualified</option>
+            <option>Not Interested</option>
+          </select>
+          <button className="btn secondary" type="submit">
+            Save disposition
+          </button>
+        </form>
+      ) : null}
+      {jordanCall ? (
+        <form
+          className={ring(hintTarget, "call-follow-up")}
+          data-hint="call-follow-up"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            dispatch({
+              type: "setCallFollowUp",
+              callId: jordanCall.id,
+              note: String(form.get("note") ?? ""),
+              task: String(form.get("task") ?? ""),
+            });
+          }}
+        >
+          <h3>After the call</h3>
+          <input name="note" placeholder="next step is a demo" required />
+          <input name="task" placeholder="callback Thursday" required />
+          <button className="btn secondary" type="submit">
+            Save note and task
+          </button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
 function ContactScreen() {
   const { state, dispatch, hintTarget } = useBox();
   const [picked, setPicked] = useState<string[]>([]);
@@ -523,6 +752,75 @@ function ContactScreen() {
   return (
     <div className="work">
       <h2>Contacts</h2>
+      <form
+        className={ring(hintTarget, "contact-book")}
+        data-hint="contact-book"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          dispatch({
+            type: "bookFromContact",
+            contactId: String(form.get("contactId") ?? ""),
+            calendarId: String(form.get("calendarId") ?? ""),
+            start: String(form.get("start") ?? ""),
+          });
+          event.currentTarget.reset();
+        }}
+      >
+        <h3>Book on this contact</h3>
+        <p className="quiet">Appointments → + Add. This does not open the Calendars page.</p>
+        <select name="contactId" required defaultValue="">
+          <option value="" disabled>
+            Contact
+          </option>
+          {state.contacts.map((contact) => (
+            <option key={contact.id} value={contact.id}>
+              {contact.firstName} {contact.lastName}
+            </option>
+          ))}
+        </select>
+        <select name="calendarId" required defaultValue="">
+          <option value="" disabled>
+            Calendar
+          </option>
+          {state.calendars.map((calendar) => (
+            <option key={calendar.id} value={calendar.id}>
+              {calendar.name}
+            </option>
+          ))}
+        </select>
+        <input name="start" placeholder="Tuesday 10:00am" required />
+        <button className="btn" type="submit">
+          Add appointment
+        </button>
+      </form>
+      <ul className="task-list" data-hint="contact-book-status">
+        {state.appointments
+          .filter((appt) => appt.source === "contact")
+          .map((appt) => (
+            <li key={appt.id} className={hintTarget === "contact-book-status" ? "hint-ring" : undefined}>
+              <span>
+                {nameOf(state, appt.contactId)} · {appt.start}
+              </span>
+              <select
+                value={appt.status}
+                onChange={(event) =>
+                  dispatch({
+                    type: "setAppointmentStatus",
+                    appointmentId: appt.id,
+                    status: event.target.value as SandboxState["appointments"][number]["status"],
+                  })
+                }
+              >
+                <option value="booked">Booked</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="showed">Showed</option>
+                <option value="noshow">No-show</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </li>
+          ))}
+      </ul>
       <form
         className={ring(hintTarget, "contact-form")}
         data-hint="contact-form"

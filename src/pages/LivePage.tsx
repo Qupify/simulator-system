@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api } from "../api.ts";
+import { api, ApiError } from "../api.ts";
 import { ErrorNote, Loading } from "../ui.tsx";
 
 type LiveMission = {
@@ -16,17 +16,20 @@ type LiveMission = {
 };
 
 type Status = { enabled: boolean; locationId: string | null; accountName: string };
+type Catalog = { enabled: boolean; roleLabel?: string; missions: LiveMission[] };
 type Check = { id: string; label: string; pass: boolean; detail: string };
 type Result = { status: string; score: number; mode: string; checks: Check[] };
 
 export function LiveHome() {
   const [status, setStatus] = useState<Status | null>(null);
+  const [roleLabel, setRoleLabel] = useState("");
   const [missions, setMissions] = useState<LiveMission[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    Promise.all([api<Status>("/api/live/status"), api<{ missions: LiveMission[] }>("/api/live/missions")])
+    Promise.all([api<Status>("/api/live/status"), api<Catalog>("/api/live/missions")])
       .then(([nextStatus, catalog]) => {
         setStatus(nextStatus);
+        setRoleLabel(catalog.roleLabel ?? "");
         setMissions(catalog.missions);
       })
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not open live missions."));
@@ -37,7 +40,7 @@ export function LiveHome() {
   return (
     <div className="stack">
       <header className="hero">
-        <p className="eyebrow">Live GHL · {status.accountName}</p>
+        <p className="eyebrow">Live GHL · {status.accountName}{roleLabel ? ` · ${roleLabel}` : ""}</p>
         <h1>Practice in the real sub-account.</h1>
         <p className="lede">
           Missions open LP7 Demo. You do the work there. The simulator only reads back what you created with your own marker.
@@ -46,6 +49,18 @@ export function LiveHome() {
       <aside className="live-warn">
         Do not text, email, invoice, or request a review from anyone. Do not edit contacts that were already in the account. Put your marker on everything you create.
       </aside>
+      {roleLabel === "Sales Agent" ? (
+        <aside className="note">
+          <strong>Sales Agent</strong>
+          <p>You can open Contacts, Conversations, Calendars, Opportunities, Payments, and Calling. Automation, Marketing, Sites, Memberships, Reputation, Settings, Reporting, and Dashboard are Admin only.</p>
+        </aside>
+      ) : null}
+      {roleLabel === "Admin" ? (
+        <aside className="note">
+          <strong>Admin</strong>
+          <p>Every Live GHL area is open, including the Sales Agent areas and Calling.</p>
+        </aside>
+      ) : null}
       {status.enabled ? null : (
         <aside className="note">
           <strong>Live checks are off in this environment.</strong>
@@ -75,6 +90,7 @@ export function LiveHome() {
 export function LiveMissionPage() {
   const { missionId } = useParams();
   const [mission, setMission] = useState<LiveMission | null>(null);
+  const [adminOnly, setAdminOnly] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [attemptId, setAttemptId] = useState("");
   const [marker, setMarker] = useState("");
@@ -85,12 +101,21 @@ export function LiveMissionPage() {
 
   useEffect(() => {
     if (!missionId) return;
-    Promise.all([api<{ enabled: boolean }>("/api/live/status"), api<{ missions: LiveMission[] }>("/api/live/missions")])
-      .then(([status, catalog]) => {
+    Promise.all([
+      api<{ enabled: boolean }>("/api/live/status"),
+      api<{ mission: LiveMission }>(`/api/live/missions/${missionId}`),
+    ])
+      .then(([status, payload]) => {
         setEnabled(status.enabled);
-        setMission(catalog.missions.find((item) => item.id === missionId) ?? null);
+        setMission(payload.mission);
       })
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not open that mission."));
+      .catch((caught: unknown) => {
+        if (caught instanceof ApiError && caught.status === 403) {
+          setAdminOnly(true);
+          return;
+        }
+        setError(caught instanceof Error ? caught.message : "Could not open that mission.");
+      });
   }, [missionId]);
 
   async function start() {
@@ -128,6 +153,21 @@ export function LiveMissionPage() {
     }
   }
 
+  if (adminOnly) {
+    return (
+      <div className="stack">
+        <p className="eyebrow">
+          <Link to="/live">Live GHL</Link>
+        </p>
+        <header className="hero">
+          <h1>Admin only</h1>
+          <p className="lede">
+            This mission is for Admins. Sales Agents can open Contacts, Conversations, Calendars, Opportunities, Payments, and Calling.
+          </p>
+        </header>
+      </div>
+    );
+  }
   if (error && !mission) return <ErrorNote message={error} />;
   if (!mission) return <Loading />;
 

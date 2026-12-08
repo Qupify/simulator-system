@@ -2,6 +2,7 @@ import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { managerCodeMatches } from "../shared/access.ts";
 import { liveMissions } from "../shared/live/missions.ts";
+import { canAccessLiveArea, parseRole, roleLabel, type TraineeRole } from "../shared/roles.ts";
 import { modules } from "../shared/modules/index.ts";
 import {
   FINISHED_DEFINITION,
@@ -21,7 +22,7 @@ const SESSION_MS = 8 * 60 * 60 * 1000;
 
 type AppEnv = {
   Bindings: Env;
-  Variables: { trainee: { id: string; name: string; sessionId: string } };
+  Variables: { trainee: { id: string; name: string; sessionId: string; role: TraineeRole } };
 };
 
 type History = { at: string; score: number | null; label: string };
@@ -41,7 +42,7 @@ type ReportItem = {
 type AreaSummary = { id: string; label: string; done: number; total: number; percent: number };
 
 type Report = {
-  trainee: { id: string; name: string; lastSeenAt: string };
+  trainee: { id: string; name: string; lastSeenAt: string; role: TraineeRole; roleLabel: string };
   definition: string;
   overall: ReturnType<typeof summarize>;
   areas: AreaSummary[];
@@ -67,7 +68,10 @@ function maxNumber(values: number[]): number | null {
   return Math.max(...values);
 }
 
-export async function buildReport(db: D1Database, trainee: { id: string; name: string; lastSeenAt: string }): Promise<Report> {
+export async function buildReport(
+  db: D1Database,
+  trainee: { id: string; name: string; lastSeenAt: string; role: TraineeRole },
+): Promise<Report> {
   const [lessons, visits, quizzes, sims, sandboxDone, sandboxRuns, liveRows] = await Promise.all([
     db.prepare("SELECT lesson_id, completed_at FROM lesson_progress WHERE trainee_id = ?").bind(trainee.id).all<{ lesson_id: string; completed_at: string }>(),
     db.prepare("SELECT lesson_id, first_opened_at, last_opened_at FROM lesson_visits WHERE trainee_id = ?").bind(trainee.id).all<{ lesson_id: string; first_opened_at: string; last_opened_at: string }>(),
@@ -170,7 +174,7 @@ export async function buildReport(db: D1Database, trainee: { id: string; name: s
     });
   }
 
-  for (const mission of liveMissions) {
+  for (const mission of liveMissions.filter((item) => canAccessLiveArea(trainee.role, item.area))) {
     const rows = liveRows.results.filter((row) => row.mission_id === mission.id);
     const passed = rows.filter((row) => row.status === "passed");
     items.push({
@@ -202,7 +206,7 @@ export async function buildReport(db: D1Database, trainee: { id: string; name: s
   });
 
   return {
-    trainee,
+    trainee: { ...trainee, roleLabel: roleLabel(trainee.role) },
     definition: FINISHED_DEFINITION,
     overall: summarize(items.map((item) => item.status)),
     areas,
@@ -213,11 +217,12 @@ export async function buildReport(db: D1Database, trainee: { id: string; name: s
 
 function csvFor(reports: Report[]): string {
   return toCsv([
-    ["Name", "Last active", "Badge", "Overall percent", "Lessons and quizzes done", "Lessons and quizzes total", "Calls done", "Calls total", "Harbor Studio done", "Harbor Studio total", "Live GHL done", "Live GHL total"],
+    ["Name", "Role", "Last active", "Badge", "Overall percent", "Lessons and quizzes done", "Lessons and quizzes total", "Calls done", "Calls total", "Harbor Studio done", "Harbor Studio total", "Live GHL done", "Live GHL total"],
     ...reports.map((report) => {
       const area = (id: string) => report.areas.find((item) => item.id === id);
       return [
         report.trainee.name,
+        report.trainee.roleLabel,
         report.trainee.lastSeenAt,
         report.overall.badge,
         report.overall.percent,
@@ -248,10 +253,17 @@ export function registerProgress(app: Hono<AppEnv>) {
   app.get("/api/progress", async (c) => {
     try {
       const trainee = c.get("trainee");
-      const row = await c.env.DB.prepare("SELECT last_seen_at FROM trainees WHERE id = ?")
+      const row = await c.env.DB.prepare("SELECT last_seen_at, role FROM trainees WHERE id = ?")
         .bind(trainee.id)
-        .first<{ last_seen_at: string }>();
-      return c.json(await buildReport(c.env.DB, { id: trainee.id, name: trainee.name, lastSeenAt: row?.last_seen_at ?? "" }));
+        .first<{ last_seen_at: string; role: string }>();
+      return c.json(
+        await buildReport(c.env.DB, {
+          id: trainee.id,
+          name: trainee.name,
+          lastSeenAt: row?.last_seen_at ?? "",
+          role: parseRole(row?.role),
+        }),
+      );
     } catch (error) {
       dbFailure(error);
     }
@@ -306,19 +318,24 @@ export function registerProgress(app: Hono<AppEnv>) {
     const denied = await requireManager(c);
     if (denied) return denied;
     try {
-      const trainees = await c.env.DB.prepare("SELECT id, name, last_seen_at FROM trainees ORDER BY last_seen_at DESC").all<{
+      const trainees = await c.env.DB.prepare("SELECT id, name, last_seen_at, role FROM trainees ORDER BY last_seen_at DESC").all<{
         id: string;
         name: string;
         last_seen_at: string;
+        role: string;
       }>();
       const reports = await Promise.all(
-        trainees.results.map((trainee) => buildReport(c.env.DB, { id: trainee.id, name: trainee.name, lastSeenAt: trainee.last_seen_at })),
+        trainees.results.map((trainee) =>
+          buildReport(c.env.DB, { id: trainee.id, name: trainee.name, lastSeenAt: trainee.last_seen_at, role: parseRole(trainee.role) }),
+        ),
       );
       return c.json({
         definition: FINISHED_DEFINITION,
         trainees: reports.map((report) => ({
           id: report.trainee.id,
           name: report.trainee.name,
+          role: report.trainee.role,
+          roleLabel: report.trainee.roleLabel,
           lastSeenAt: report.trainee.lastSeenAt,
           overall: report.overall,
           areas: report.areas,
@@ -333,13 +350,16 @@ export function registerProgress(app: Hono<AppEnv>) {
     const denied = await requireManager(c);
     if (denied) return denied;
     try {
-      const trainees = await c.env.DB.prepare("SELECT id, name, last_seen_at FROM trainees ORDER BY name").all<{
+      const trainees = await c.env.DB.prepare("SELECT id, name, last_seen_at, role FROM trainees ORDER BY name").all<{
         id: string;
         name: string;
         last_seen_at: string;
+        role: string;
       }>();
       const reports = await Promise.all(
-        trainees.results.map((trainee) => buildReport(c.env.DB, { id: trainee.id, name: trainee.name, lastSeenAt: trainee.last_seen_at })),
+        trainees.results.map((trainee) =>
+          buildReport(c.env.DB, { id: trainee.id, name: trainee.name, lastSeenAt: trainee.last_seen_at, role: parseRole(trainee.role) }),
+        ),
       );
       return new Response(csvFor(reports), {
         headers: {
@@ -357,11 +377,16 @@ export function registerProgress(app: Hono<AppEnv>) {
     const denied = await requireManager(c);
     if (denied) return denied;
     try {
-      const trainee = await c.env.DB.prepare("SELECT id, name, last_seen_at FROM trainees WHERE id = ?")
+      const trainee = await c.env.DB.prepare("SELECT id, name, last_seen_at, role FROM trainees WHERE id = ?")
         .bind(c.req.param("id"))
-        .first<{ id: string; name: string; last_seen_at: string }>();
+        .first<{ id: string; name: string; last_seen_at: string; role: string }>();
       if (!trainee) throw new HttpError(404, "That trainee is not on the floor.");
-      const report = await buildReport(c.env.DB, { id: trainee.id, name: trainee.name, lastSeenAt: trainee.last_seen_at });
+      const report = await buildReport(c.env.DB, {
+        id: trainee.id,
+        name: trainee.name,
+        lastSeenAt: trainee.last_seen_at,
+        role: parseRole(trainee.role),
+      });
       const [messages, live] = await Promise.all([
         c.env.DB.prepare(
           `SELECT s.id AS simulation_id, s.scenario_id, s.status, s.score_overall, s.started_at, m.role, m.content, m.created_at
@@ -429,6 +454,22 @@ export function registerProgress(app: Hono<AppEnv>) {
           completedAt: row.completed_at,
         })),
       });
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
+  app.post("/api/manager/trainees/:id/role", async (c) => {
+    const denied = await requireManager(c);
+    if (denied) return denied;
+    try {
+      const body = await readObject(c.req.raw);
+      const role = body.role === "admin" || body.role === "sales_agent" ? body.role : "";
+      if (!role) throw new HttpError(400, "Choose Sales Agent or Admin.");
+      const existing = await c.env.DB.prepare("SELECT id FROM trainees WHERE id = ?").bind(c.req.param("id")).first<{ id: string }>();
+      if (!existing) throw new HttpError(404, "That trainee is not on the floor.");
+      await c.env.DB.prepare("UPDATE trainees SET role = ? WHERE id = ?").bind(role, existing.id).run();
+      return c.json({ role, roleLabel: roleLabel(role) });
     } catch (error) {
       dbFailure(error);
     }

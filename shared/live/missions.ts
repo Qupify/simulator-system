@@ -3,6 +3,9 @@ import type { LiveMission } from "./types.ts";
 const noMessage =
   "Do not send an SMS, email, invoice, or review request. The simulator never sends those, and you should not either.";
 
+const callCredit =
+  "Call only a team or internal test number. A real call spends this sub-account's phone credits. Do not call a customer. Do not send SMS, email, or a voicemail drop.";
+
 export const liveMissions: LiveMission[] = [
   {
     id: "live-contact-create",
@@ -32,6 +35,24 @@ export const liveMissions: LiveMission[] = [
       "Open the contact that already has your marker.",
       "Add a task. Put the marker in the task title.",
       "Leave every other contact alone.",
+    ],
+    checklist: [],
+  },
+  {
+    id: "live-contact-book",
+    area: "Contacts",
+    title: "Book from the contact record",
+    summary:
+      "Open your practice contact, use Appointments → + Add, and put them on a calendar. The check only reads that appointment. It cannot see which button you pressed, so do not start from the Calendars page.",
+    mode: "api",
+    ghlPath: "contacts",
+    warning:
+      "Booking can trigger a confirmation this sub-account already has. Book only the contact that carries your marker. Never book a real customer. The simulator does not create the appointment for you.",
+    steps: [
+      "Open Contacts and open the contact that already has your marker.",
+      "Open the Appointments tab on that contact and click + Add.",
+      "Choose a calendar, keep that same contact selected, and save a time.",
+      "Do not open Calendars to click a slot. That is a different path.",
     ],
     checklist: [],
   },
@@ -336,6 +357,98 @@ export const liveMissions: LiveMission[] = [
       { id: "untouched", label: "I did not message anyone from the dashboard." },
     ],
   },
+  {
+    id: "live-call-placed",
+    area: "Calling",
+    title: "Log a call on your contact",
+    summary: "Place one test call so a call shows on the conversation for the contact that carries your marker.",
+    mode: "api",
+    ghlPath: "conversations",
+    warning: callCredit,
+    steps: [
+      "Open the green phone icon, or Call on your practice contact.",
+      "Calling From must be an LP7 Demo number your team owns.",
+      "Dial only a team or internal test number tied to the contact that has your marker.",
+      "Hang up. The check reads a call on that contact's conversation. It does not place the call.",
+    ],
+    checklist: [],
+  },
+  {
+    id: "live-call-queue",
+    area: "Calling",
+    title: "Open Manual Actions",
+    summary: "Self-check the power-dialer queue. HighLevel's API is not asked to delete a row.",
+    mode: "self",
+    ghlPath: "conversations",
+    warning: callCredit,
+    steps: [
+      "Go to Conversations → Manual Actions.",
+      "If you start a row, it must be a contact you created with your marker, and the number must be a team test number.",
+      "Do not delete a row you did not create.",
+    ],
+    checklist: [
+      { id: "opened", label: "I opened Conversations → Manual Actions." },
+      { id: "test-only", label: "Any call I started was to a team or internal test number." },
+      { id: "rows", label: "I did not delete a Manual Action I did not create." },
+    ],
+  },
+  {
+    id: "live-call-mobile",
+    area: "Calling",
+    title: "Find Call in the mobile app",
+    summary: "Self-check the HighLevel mobile app. LeadConnector is the same app family.",
+    mode: "self",
+    ghlPath: "contacts",
+    warning: callCredit,
+    steps: [
+      "Open the HighLevel mobile app on the LP7 Demo location.",
+      "Open your practice contact, or their conversation, and find Call.",
+      "If you tap Call, dial only a team or internal test number.",
+    ],
+    checklist: [
+      { id: "app", label: "I opened the HighLevel mobile app on LP7 Demo. LeadConnector counts as the same app." },
+      { id: "call", label: "I found Call on my practice contact or that conversation." },
+      { id: "test-only", label: "I did not call a customer." },
+    ],
+  },
+  {
+    id: "live-call-settings",
+    area: "Calling",
+    title: "Read the phone settings",
+    summary: "Self-check. Look at forwarding, missed-call text, voicemail, and recording. Do not turn a live send on.",
+    mode: "self",
+    ghlPath: "settings/phone_system",
+    warning: callCredit + " Do not save a new forwarding number, a text-back, a voicemail drop, or a recording change on this live account.",
+    steps: [
+      "Find the Web Dialer (green phone icon) and the number settings under Settings → Phone System → Phone Numbers.",
+      "Find Voicemail & Missed Call Text Back under Settings → Phone System → Voice.",
+      "Read what is already there. Do not save a change, send a test text, or publish a voicemail drop.",
+    ],
+    checklist: [
+      { id: "dialer", label: "I found the green phone icon and Calling From." },
+      { id: "voice", label: "I found missed-call text back, voicemail, or call recording." },
+      { id: "untouched", label: "I did not save a setting, send a test, or drop a voicemail." },
+    ],
+  },
+  {
+    id: "live-call-after",
+    area: "Calling",
+    title: "Disposition, note, and task",
+    summary: "Self-check the post-call screen. The note and task missions already read those records when you use them.",
+    mode: "self",
+    ghlPath: "contacts",
+    warning: callCredit,
+    steps: [
+      "After a test call, pick one disposition on the post-call screen.",
+      "Put a note on the practice contact if you need the written recap. The note mission can read it.",
+      "Do not add a workflow send, and do not disposition someone else's call.",
+    ],
+    checklist: [
+      { id: "one", label: "I know a call gets one disposition, separate from the system call status." },
+      { id: "note", label: "Any note or task I added is on my practice contact." },
+      { id: "test-only", label: "I did not call a customer to create the disposition." },
+    ],
+  },
 ];
 
 export function getLiveMission(id: string): LiveMission | undefined {
@@ -345,7 +458,8 @@ export function getLiveMission(id: string): LiveMission | undefined {
 export function liveMissionsForModule(moduleId: string): LiveMission[] {
   const ids: Record<string, string[]> = {
     "sub-accounts": ["live-dashboard", "live-settings-users"],
-    contacts: ["live-contact-create", "live-contact-task"],
+    contacts: ["live-contact-create", "live-contact-task", "live-contact-book"],
+    calling: ["live-call-placed", "live-call-queue", "live-call-mobile", "live-call-settings", "live-call-after"],
     conversations: ["live-note", "live-convo-self"],
     pipelines: ["live-opportunity", "live-opportunity-value"],
     calendars: ["live-appointment", "live-calendar-self"],

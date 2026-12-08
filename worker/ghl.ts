@@ -1,7 +1,9 @@
 import { contactOwnsMarker } from "../shared/live/verify.ts";
 import {
   parseAppointments,
+  parseCallMessages,
   parseContacts,
+  parseConversationIds,
   parseNotes,
   parseOpportunities,
   parsePipelines,
@@ -87,22 +89,31 @@ export async function loadPracticeWorld(
   const notesByContact: Record<string, string[]> = {};
   const tasksByContact: Record<string, string[]> = {};
   const appointmentsByContact: Record<string, string[]> = {};
+  const callsByContact: Record<string, string[]> = {};
   await Promise.all(
     contacts.map(async (contact) => {
       const id = encodeURIComponent(contact.id);
-      const [notes, tasks, appointments] = await Promise.all([
+      const [notes, tasks, appointments, conversations] = await Promise.all([
         ghlGet(token, `/contacts/${id}/notes`, fetchImpl),
         ghlGet(token, `/contacts/${id}/tasks`, fetchImpl),
         ghlGet(token, `/contacts/${id}/appointments`, fetchImpl),
+        ghlGet(token, `/conversations/search?locationId=${locationQuery}&contactId=${id}`, fetchImpl),
       ]);
       notesByContact[contact.id] = parseNotes(notes);
       tasksByContact[contact.id] = parseTasks(tasks);
       appointmentsByContact[contact.id] = parseAppointments(appointments);
+      const callNotes: string[] = [];
+      for (const conversationId of parseConversationIds(conversations).slice(0, 3)) {
+        const messages = await ghlGet(token, `/conversations/${encodeURIComponent(conversationId)}/messages`, fetchImpl);
+        callNotes.push(...parseCallMessages(messages));
+      }
+      callsByContact[contact.id] = callNotes;
     }),
   );
   return {
     contacts,
     notesByContact,
+    callsByContact,
     tasksByContact,
     appointmentsByContact,
     opportunities: parseOpportunities(opportunityPayload, pipelines).filter((deal) =>

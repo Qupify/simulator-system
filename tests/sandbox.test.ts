@@ -73,7 +73,7 @@ function solutions(): Record<string, Action[]> {
   const product = withProduct.products[0];
   assert.ok(product);
   const withCalendar = finish(seed, [{ type: "createCalendar", name: "Discovery calls", duration: 15, location: "Phone" }]);
-  const calendar = withCalendar.calendars[0];
+  const calendar = withCalendar.calendars.find((item) => item.name.toLowerCase().includes("discovery"));
   assert.ok(calendar);
   const booked = reduce(withCalendar, { type: "bookAppointment", calendarId: calendar.id, contactId: "contact-maria", start: "Thursday 7:30am" });
   const appointment = booked.appointments[0];
@@ -178,6 +178,44 @@ function solutions(): Record<string, Action[]> {
       { type: "addPhone", number: "555-0166", label: "Tracking" },
       { type: "addCustomValue", key: "booking_link", value: "https://harbor.example/book" },
       { type: "connectIntegration", integrationId: "stripe" },
+    ],
+    "contacts-book": [
+      { type: "bookFromContact", calendarId: "cal-consult", contactId: "contact-maria", start: "Tuesday 10:00am" },
+      { type: "setAppointmentStatus", appointmentId: "appt-101", status: "confirmed" },
+    ],
+    "call-dialer": [
+      { type: "setCallingFrom", numberId: "phone-harbor" },
+      { type: "placeCall", contactId: "contact-jordan", origin: "dialer" },
+    ],
+    "call-contact": [
+      { type: "setCallingFrom", numberId: "phone-harbor" },
+      { type: "placeCall", contactId: "contact-jordan", origin: "contact" },
+    ],
+    "call-queue": [
+      { type: "startQueue", queueId: "queue-jordan" },
+      { type: "completeQueue", queueId: "queue-jordan" },
+    ],
+    "call-mobile": [
+      { type: "setDevice", device: "mobile" },
+      { type: "placeCall", contactId: "contact-jordan", origin: "mobile" },
+    ],
+    "call-route": [
+      { type: "setOutboundBrowser" },
+      { type: "setForwardNumber", number: "555-0199" },
+    ],
+    "call-missed": [{ type: "setMissedText", message: "Sorry we missed you" }],
+    "call-voicemail": [
+      { type: "setVoicemailGreeting", name: "Harbor greeting" },
+      { type: "saveVoicemailDrop", name: "Practice drop" },
+    ],
+    "call-recording": [{ type: "setRecording", announcement: "This call is recorded" }],
+    "call-disposition": [
+      { type: "placeCall", contactId: "contact-jordan", origin: "dialer" },
+      { type: "setDisposition", callId: "call-101", disposition: "Follow Up" },
+    ],
+    "call-follow-up": [
+      { type: "placeCall", contactId: "contact-jordan", origin: "dialer" },
+      { type: "setCallFollowUp", callId: "call-101", note: "next step is a demo", task: "callback Thursday" },
     ],
   };
 }

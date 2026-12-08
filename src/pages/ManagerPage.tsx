@@ -11,6 +11,8 @@ type Overview = {
   trainees: {
     id: string;
     name: string;
+    role: "sales_agent" | "admin";
+    roleLabel: string;
     lastSeenAt: string;
     overall: Overall;
     areas: Area[];
@@ -18,7 +20,7 @@ type Overview = {
 };
 
 type Drill = {
-  trainee: { id: string; name: string; lastSeenAt: string };
+  trainee: { id: string; name: string; lastSeenAt: string; role: "sales_agent" | "admin"; roleLabel: string };
   definition: string;
   overall: Overall;
   modules: { id: string; title: string; status: string; lessonsDone: number; lessonCount: number; quizBest: number | null }[];
@@ -115,11 +117,29 @@ export function ManagerPage() {
       </div>
       <div className="people">
         {overview.trainees.map((person) => (
-          <Link key={person.id} to={`/manage/${person.id}`} className="person" data-testid="manager-row">
+          <article key={person.id} className="person" data-testid="manager-row">
             <div className="person-top">
-              <strong>{person.name}</strong>
+              <Link to={`/manage/${person.id}`}>
+                <strong>{person.name}</strong>
+              </Link>
               <small>{person.overall.badge}</small>
             </div>
+            <label className="role-switch">
+              Role
+              <select
+                data-testid="role-select"
+                value={person.role}
+                onChange={(event) => {
+                  const role = event.target.value === "admin" ? "admin" : "sales_agent";
+                  void api(`/api/manager/trainees/${person.id}/role`, { method: "POST", body: JSON.stringify({ role }) })
+                    .then(() => load())
+                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not change the role."));
+                }}
+              >
+                <option value="sales_agent">Sales Agent</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
             <p className="quiet">Last active {person.lastSeenAt ? formatWhen(person.lastSeenAt) : "—"}</p>
             <p>
               {person.overall.done}/{person.overall.total} · {person.overall.percent}%
@@ -131,7 +151,7 @@ export function ManagerPage() {
                 </li>
               ))}
             </ul>
-          </Link>
+          </article>
         ))}
       </div>
     </div>
@@ -157,6 +177,7 @@ export function ManagerTraineePage() {
       </p>
       <header className="hero">
         <h1>{data.trainee.name}</h1>
+        <p className="quiet">{data.trainee.roleLabel}</p>
         <p className="lede">
           {data.overall.badge} · {data.overall.done}/{data.overall.total} · {data.overall.percent}%
         </p>

@@ -1,5 +1,6 @@
 import type { Lesson, Module } from "../types.ts";
 import { calendars } from "./calendars.ts";
+import { calling } from "./calling.ts";
 import { contacts } from "./contacts.ts";
 import { conversations } from "./conversations.ts";
 import { followUp } from "./follow-up.ts";
@@ -15,6 +16,7 @@ export const modules: Module[] = [
   conversations,
   pipelines,
   calendars,
+  calling,
   workflows,
   funnels,
   followUp,

@@ -12,7 +12,7 @@ const SEED: SandboxState = {
     address: "18 Pier Street",
   },
   users: [{ id: "user-you", name: "You", email: "you@harbor.example", role: "admin" }],
-  phoneNumbers: [],
+  phoneNumbers: [{ id: "phone-harbor", number: "555-0100", label: "Harbor studio" }],
   customValues: [],
   integrations: [
     { id: "stripe", name: "Stripe", connected: false },
@@ -79,8 +79,23 @@ const SEED: SandboxState = {
     },
   ],
   templates: [],
-  calendars: [],
+  calendars: [{ id: "cal-consult", name: "Consult", duration: 30, location: "Phone" }],
   appointments: [],
+  calling: {
+    fromNumberId: "",
+    outbound: "unset",
+    forwardNumber: "",
+    missedTextEnabled: false,
+    missedText: "",
+    voicemailGreeting: "",
+    voicemailDropName: "",
+    voicemailDropStatus: "none",
+    recording: false,
+    recordingAnnouncement: "",
+    device: "web",
+    queue: [{ id: "queue-jordan", contactId: "contact-jordan", started: false, done: false }],
+    calls: [],
+  },
   stages: [
     { id: "stage-new", name: "New lead" },
     { id: "stage-connected", name: "Connected" },
@@ -125,4 +140,18 @@ const SEED: SandboxState = {
 
 export function seedState(): SandboxState {
   return structuredClone(SEED);
+}
+
+export function normalizeSandbox(state: SandboxState): SandboxState {
+  const seed = seedState();
+  return {
+    ...state,
+    phoneNumbers: state.phoneNumbers.some((phone) => phone.id === "phone-harbor")
+      ? state.phoneNumbers
+      : [...seed.phoneNumbers, ...state.phoneNumbers],
+    calendars: state.calendars.some((calendar) => calendar.id === "cal-consult")
+      ? state.calendars
+      : [...seed.calendars, ...state.calendars],
+    calling: state.calling ?? seed.calling,
+  };
 }
