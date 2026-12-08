@@ -7,7 +7,9 @@ import { BriefingPage, PracticePage } from "./pages/PracticePages.tsx";
 import { CallPage } from "./pages/CallPage.tsx";
 import { ScorePage } from "./pages/ScorePage.tsx";
 import { Shell } from "./shell.tsx";
+import { ManagerPage, ManagerTraineePage } from "./pages/ManagerPage.tsx";
 import { LiveHome, LiveMissionPage } from "./pages/LivePage.tsx";
+import { ProgressPage } from "./pages/ProgressPage.tsx";
 import { SandboxHome, SandboxWorkspace } from "./pages/SandboxPage.tsx";
 import { TeamPage, TraineePage } from "./pages/TeamPage.tsx";
 
@@ -53,6 +55,9 @@ export function App() {
         <Route path="live/:missionId" element={<LiveMissionPage />} />
         <Route path="sandbox" element={<SandboxHome />} />
         <Route path="sandbox/:area" element={<SandboxWorkspace />} />
+        <Route path="progress" element={<ProgressPage />} />
+        <Route path="manage" element={<ManagerPage />} />
+        <Route path="manage/:traineeId" element={<ManagerTraineePage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="team/:traineeId" element={<TraineePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -102,9 +102,9 @@ export function registerLive(app: Hono<AppEnv>) {
       const now = new Date().toISOString();
       const detail = checks.map((check) => `${check.pass ? "pass" : "miss"}: ${check.label}`).join("; ");
       await c.env.DB.prepare(
-        "UPDATE live_mission_attempts SET status = ?, score = ?, detail = ?, completed_at = ? WHERE id = ?",
+        "UPDATE live_mission_attempts SET status = ?, score = ?, detail = ?, checks_json = ?, completed_at = ? WHERE id = ?",
       )
-        .bind(passed ? "passed" : "failed", score, detail, now, attempt.id)
+        .bind(passed ? "passed" : "failed", score, detail, JSON.stringify(checks), now, attempt.id)
         .run();
       return c.json({ status: passed ? "passed" : "failed", score, mode: "api", checks });
     } catch (error) {
@@ -134,17 +134,18 @@ export function registerLive(app: Hono<AppEnv>) {
         throw new HttpError(400, "Confirm every item. This does not check HighLevel.");
       }
       const now = new Date().toISOString();
+      const checks = mission.checklist.map((item) => ({
+        id: item.id,
+        label: item.label,
+        pass: true,
+        detail: "Confirmed by the trainee. Not read from HighLevel.",
+      }));
       await c.env.DB.prepare(
-        "UPDATE live_mission_attempts SET status = 'passed', score = 100, detail = ?, completed_at = ? WHERE id = ?",
+        "UPDATE live_mission_attempts SET status = 'passed', score = 100, detail = ?, checks_json = ?, completed_at = ? WHERE id = ?",
       )
-        .bind("self-check confirmed", now, attempt.id)
+        .bind("Confirmed by the trainee. Not read from HighLevel.", JSON.stringify(checks), now, attempt.id)
         .run();
-      return c.json({
-        status: "passed",
-        score: 100,
-        mode: "self",
-        checks: mission.checklist.map((item) => ({ id: item.id, label: item.label, pass: true, detail: "Confirmed by you. Not read from HighLevel." })),
-      });
+      return c.json({ status: "passed", score: 100, mode: "self", checks });
     } catch (error) {
       dbFailure(error);
     }

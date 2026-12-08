@@ -18,6 +18,7 @@ import { HttpError, cleanName, dbFailure, readObject } from "./http.ts";
 import { liveMissionsForModule } from "../shared/live/missions.ts";
 import { getMission } from "../shared/sandbox/missions.ts";
 import { registerLive, liveMissionTitle } from "./live.ts";
+import { registerProgress } from "./progress.ts";
 import { lessonPractice, modulePractice, registerSandbox } from "./sandbox.ts";
 
 const COOKIE = "lp7_session";
@@ -272,6 +273,14 @@ app.get("/api/lessons/:id", async (c) => {
   if (!found) throw new HttpError(404, "That lesson is not on the floor.");
   try {
     const trainee = c.get("trainee");
+    const now = new Date().toISOString();
+    await c.env.DB.prepare(
+      `INSERT INTO lesson_visits (trainee_id, lesson_id, first_opened_at, last_opened_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT (trainee_id, lesson_id) DO UPDATE SET last_opened_at = excluded.last_opened_at`,
+    )
+      .bind(trainee.id, found.lesson.id, now, now)
+      .run();
     const row = await c.env.DB.prepare(
       "SELECT lesson_id FROM lesson_progress WHERE trainee_id = ? AND lesson_id = ?",
     )
@@ -693,6 +702,7 @@ app.get("/api/team/:id", async (c) => {
 
 registerSandbox(app);
 registerLive(app);
+registerProgress(app);
 
 function publicMissionTitle(id: string): string {
   return getMission(id)?.title ?? id;

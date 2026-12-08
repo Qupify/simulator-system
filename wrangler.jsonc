@@ -39,9 +39,10 @@
       "migrations_dir": "migrations"
     }
   ],
-  // The value lives in .dev.vars locally and in `wrangler secret put` when deployed.
-  // An empty value leaves the floor open. A non-empty value requires the code at join.
+  // Values live in .dev.vars locally and in `wrangler secret put` when deployed.
+  // An empty TEAM_ACCESS_CODE leaves the floor open. A non-empty value requires the code at join.
+  // An empty or missing MANAGER_CODE keeps the manager page locked.
   "secrets": {
-    "required": ["TEAM_ACCESS_CODE"]
+    "required": ["TEAM_ACCESS_CODE", "MANAGER_CODE"]
   }
 }

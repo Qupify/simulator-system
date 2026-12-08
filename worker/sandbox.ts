@@ -80,6 +80,39 @@ export function registerSandbox(app: Hono<AppEnv>) {
     }
   });
 
+  app.post("/api/sandbox/runs", async (c) => {
+    try {
+      const body = await readObject(c.req.raw);
+      const missionId = typeof body.missionId === "string" ? body.missionId : "";
+      if (!getMission(missionId)) throw new HttpError(404, "That mission is not on the floor.");
+      const trainee = c.get("trainee");
+      const now = new Date().toISOString();
+      const hints = numberish(body.hints);
+      const mistakes = numberish(body.mistakes);
+      const existing = await c.env.DB.prepare(
+        "SELECT id FROM sandbox_runs WHERE trainee_id = ? AND mission_id = ? AND status = 'started'",
+      )
+        .bind(trainee.id, missionId)
+        .first<{ id: string }>();
+      if (existing) {
+        await c.env.DB.prepare("UPDATE sandbox_runs SET hints = ?, mistakes = ?, updated_at = ? WHERE id = ?")
+          .bind(clamp(hints), clamp(mistakes), now, existing.id)
+          .run();
+        return c.json({ runId: existing.id });
+      }
+      const id = crypto.randomUUID();
+      await c.env.DB.prepare(
+        `INSERT INTO sandbox_runs (id, trainee_id, mission_id, status, hints, mistakes, started_at, updated_at)
+         VALUES (?, ?, ?, 'started', ?, ?, ?, ?)`,
+      )
+        .bind(id, trainee.id, missionId, clamp(hints), clamp(mistakes), now, now)
+        .run();
+      return c.json({ runId: id });
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
   app.post("/api/sandbox/missions", async (c) => {
     try {
       const body = await readObject(c.req.raw, 200_000);
@@ -99,6 +132,12 @@ export function registerSandbox(app: Hono<AppEnv>) {
         "INSERT INTO mission_attempts (id, trainee_id, mission_id, score, seconds, hints, mistakes, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
         .bind(crypto.randomUUID(), trainee.id, mission.id, score, Math.max(0, Math.round(seconds)), clamp(hints), clamp(mistakes), now)
+        .run();
+      await c.env.DB.prepare(
+        `UPDATE sandbox_runs SET status = 'completed', hints = ?, mistakes = ?, updated_at = ?, completed_at = ?
+         WHERE trainee_id = ? AND mission_id = ? AND status = 'started'`,
+      )
+        .bind(clamp(hints), clamp(mistakes), now, now, trainee.id, mission.id)
         .run();
       await c.env.DB.prepare(
         `INSERT INTO sandbox_states (trainee_id, state_json, updated_at) VALUES (?, ?, ?)

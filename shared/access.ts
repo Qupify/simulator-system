@@ -23,6 +23,13 @@ async function hashesEqual(provided: string, expected: string): Promise<boolean>
   return equalDigest(left, right);
 }
 
+/** Manager view stays locked when the secret is missing or the code does not match. */
+export async function managerCodeMatches(provided: unknown, expected: string | undefined): Promise<boolean> {
+  const code = typeof expected === "string" ? expected.trim() : "";
+  if (!code || typeof provided !== "string" || provided.trim().length === 0) return false;
+  return hashesEqual(provided.trim(), code);
+}
+
 /** Empty or missing team code leaves the floor open. A set code must match. */
 export async function accessGranted(
   provided: unknown,

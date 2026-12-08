@@ -8,7 +8,9 @@ const links = [
   { to: "/practice", label: "Practice", end: false },
   { to: "/sandbox", label: "Sandbox", end: false },
   { to: "/live", label: "Live GHL", end: false },
+  { to: "/progress", label: "Progress", end: false },
   { to: "/team", label: "Team", end: false },
+  { to: "/manage", label: "Manager", end: false },
 ];
 
 export function Shell({
