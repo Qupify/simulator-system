@@ -15,6 +15,8 @@ import {
   usableProspectLine,
 } from "./ai.ts";
 import { HttpError, cleanName, dbFailure, readObject } from "./http.ts";
+import { getMission } from "../shared/sandbox/missions.ts";
+import { lessonPractice, modulePractice, registerSandbox } from "./sandbox.ts";
 
 const COOKIE = "lp7_session";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -188,6 +190,7 @@ app.get("/api/dashboard", async (c) => {
         minutes: module.lessons.reduce((sum, lesson) => sum + lesson.minutes, 0),
         quizBest: bestQuiz.get(module.id)?.percent ?? null,
         quizTotal: module.quiz.length,
+        practiceMissions: modulePractice(module.lessons.map((lesson) => lesson.id)),
       })),
       recentSimulations: simRows.results.map((row) => ({
         id: row.id,
@@ -247,6 +250,7 @@ app.get("/api/modules/:id", async (c) => {
         lessons: pub.lessons.map((lesson) => ({ ...lesson, completed: done.has(lesson.id) })),
         quizBest: best ? { score: best.score, total: best.total } : null,
         quizAttempts: quizzes.results.length,
+        practiceMissions: modulePractice(module.lessons.map((lesson) => lesson.id)),
       },
     });
   } catch (error) {
@@ -278,6 +282,7 @@ app.get("/api/lessons/:id", async (c) => {
       },
       next: next ? { id: next.id, title: next.title } : null,
       quizId: next ? null : found.module.id,
+      missions: lessonPractice(found.lesson.id),
     });
   } catch (error) {
     dbFailure(error);
@@ -544,7 +549,9 @@ app.get("/api/team", async (c) => {
         (SELECT COUNT(*) FROM lesson_progress lp WHERE lp.trainee_id = t.id) AS lessons_done,
         (SELECT AVG(100.0 * q.score / q.total) FROM quiz_attempts q WHERE q.trainee_id = t.id AND q.total > 0) AS quiz_avg,
         (SELECT COUNT(*) FROM simulations s WHERE s.trainee_id = t.id AND s.status = 'completed') AS sims_done,
-        (SELECT AVG(s.score_overall) FROM simulations s WHERE s.trainee_id = t.id AND s.status = 'completed') AS sim_avg
+        (SELECT AVG(s.score_overall) FROM simulations s WHERE s.trainee_id = t.id AND s.status = 'completed') AS sim_avg,
+        (SELECT COUNT(DISTINCT mission_id) FROM mission_attempts m WHERE m.trainee_id = t.id) AS missions_done,
+        (SELECT AVG(m.score) FROM mission_attempts m WHERE m.trainee_id = t.id) AS mission_avg
        FROM trainees t
        ORDER BY t.last_seen_at DESC`,
     ).all<TeamRow>();
@@ -559,6 +566,8 @@ app.get("/api/team", async (c) => {
         quizAverage: numberOrNull(row.quiz_avg),
         simulationsCompleted: numberOrZero(row.sims_done),
         simulationAverage: numberOrNull(row.sim_avg),
+        missionsCompleted: numberOrZero(row.missions_done),
+        missionAverage: numberOrNull(row.mission_avg),
       })),
     });
   } catch (error) {
@@ -574,7 +583,7 @@ app.get("/api/team/:id", async (c) => {
       .bind(c.req.param("id"))
       .first<{ id: string; name: string; created_at: string; last_seen_at: string }>();
     if (!trainee) throw new HttpError(404, "That trainee is not on the floor.");
-    const [doneRows, quizRows, simRows] = await Promise.all([
+    const [doneRows, quizRows, simRows, missionRows] = await Promise.all([
       c.env.DB.prepare("SELECT lesson_id, module_id FROM lesson_progress WHERE trainee_id = ?")
         .bind(trainee.id)
         .all<{ lesson_id: string; module_id: string }>(),
@@ -590,6 +599,11 @@ app.get("/api/team/:id", async (c) => {
       )
         .bind(trainee.id)
         .all<CompletedSimRow>(),
+      c.env.DB.prepare(
+        "SELECT id, mission_id, score, seconds, hints, mistakes, completed_at FROM mission_attempts WHERE trainee_id = ? ORDER BY completed_at DESC",
+      )
+        .bind(trainee.id)
+        .all<MissionRow>(),
     ]);
     const done = new Set(doneRows.results.map((row) => row.lesson_id));
     const bestQuiz = bestByModule(quizRows.results);
@@ -631,11 +645,27 @@ app.get("/api/team/:id", async (c) => {
         source: row.score_source,
         startedAt: row.started_at,
       })),
+      missions: missionRows.results.map((row) => ({
+        id: row.id,
+        missionId: row.mission_id,
+        title: publicMissionTitle(row.mission_id),
+        score: row.score,
+        seconds: row.seconds,
+        hints: row.hints,
+        mistakes: row.mistakes,
+        completedAt: row.completed_at,
+      })),
     });
   } catch (error) {
     dbFailure(error);
   }
 });
+
+registerSandbox(app);
+
+function publicMissionTitle(id: string): string {
+  return getMission(id)?.title ?? id;
+}
 
 function teamCode(env: Env): string {
   return typeof env.TEAM_ACCESS_CODE === "string" ? env.TEAM_ACCESS_CODE.trim() : "";
@@ -832,6 +862,18 @@ type TeamRow = {
   quiz_avg: number | null;
   sims_done: number | null;
   sim_avg: number | null;
+  missions_done: number | null;
+  mission_avg: number | null;
+};
+
+type MissionRow = {
+  id: string;
+  mission_id: string;
+  score: number;
+  seconds: number;
+  hints: number;
+  mistakes: number;
+  completed_at: string;
 };
 
 type CompletedSimRow = {

@@ -54,27 +54,21 @@ The migration command asks you to confirm. Say yes.
 ## Deploy to Cloudflare
 
 1. `npx wrangler login`
-2. Create the database:
-
-   ```bash
-   npm run db:create
-   ```
-
-3. Copy the printed `database_id` into `d1_databases` in `wrangler.jsonc`. The committed id is a local placeholder. Remote migrate and deploy need the real id.
-4. Apply the schema to production:
+2. The D1 binding in `wrangler.jsonc` is `sales-simulator` (`09c381bd-0d74-4631-9589-5db86e38ce6f`). Do not create a second database.
+3. Apply new migrations. `0001_init.sql` is already recorded remotely. `0002_sandbox.sql` adds the practice workspace:
 
    ```bash
    npm run db:migrate:remote
    ```
 
-5. Optional shared door code. This is a secret, not a var in the config file:
+4. Optional shared door code. This is a secret, not a var in the config file:
 
    ```bash
    npx wrangler secret put TEAM_ACCESS_CODE
    ```
 
    Skip this and the deployed app stays open to anyone with the URL. Set it before you share the workers.dev hostname.
-6. Deploy:
+5. Deploy:
 
    ```bash
    npm run deploy
@@ -112,4 +106,5 @@ Progress, quiz attempts, and scorecards are in D1, not in those files.
 - **Learn.** Eight modules. A lesson is steps plus tips. The module ends in a short quiz.
 - **Practice.** Nine calls: cold call, inbound follow-up, discovery, demo, price, "send me info", "I have a website person", partner, and close. Text chat, plus mic and spoken replies in Chrome or Edge.
 - **Scorecard.** Rapport, discovery, objections, value, and close, with a summary, fixes, better lines, and the transcript. The card says whether the coaching model or the built-in rubric scored it.
-- **Team.** Every name on the floor, then a person's modules and call scores over time.
+- **Sandbox.** A practice copy of a client workspace (Harbor Studio) with guided missions for the dashboard, inbox, calendars, contacts, pipeline, payments, marketing, automation, sites, memberships, reviews, reporting, and settings. Scores land on the team board.
+- **Team.** Every name on the floor, then a person's modules, call scores, and sandbox missions.

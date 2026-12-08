@@ -98,6 +98,20 @@ export function ModulePage() {
         <strong>On a live call</strong>
         <p>{module.practice}</p>
       </aside>
+      {module.practiceMissions.length > 0 ? (
+        <section>
+          <h2>Practice this in the sandbox</h2>
+          <div className="card-grid">
+            {module.practiceMissions.map((mission) => (
+              <Link key={mission.id} className="feature-card" to={`/sandbox/${mission.area}?mission=${mission.id}`}>
+                <span className="eyebrow">{mission.areaLabel}</span>
+                <h2>{mission.title}</h2>
+                <p>{mission.summary}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <ol className="lesson-index">
         {module.lessons.map((lesson, index) => (
           <li key={lesson.id}>
@@ -221,6 +235,20 @@ export function LessonPage() {
           ))}
         </ul>
       </aside>
+      {data.missions.length > 0 ? (
+        <aside className="note">
+          <strong>Try it in the practice workspace</strong>
+          <ul>
+            {data.missions.map((mission) => (
+              <li key={mission.id}>
+                <Link to={`/sandbox/${mission.area}?mission=${mission.id}`}>
+                  {mission.areaLabel}: {mission.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      ) : null}
       <div className="actions">
         {lesson.completed ? <p className="quiet">Lesson marked complete.</p> : null}
         <button className="btn" type="button" data-testid="complete-lesson" onClick={() => void complete()} disabled={pending || lesson.completed}>
