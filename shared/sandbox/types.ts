@@ -1,6 +1,7 @@
 export const areas = [
   { id: "dashboard", label: "Dashboard" },
   { id: "conversations", label: "Conversations" },
+  { id: "calling", label: "Calling" },
   { id: "calendars", label: "Calendars" },
   { id: "contacts", label: "Contacts" },
   { id: "opportunities", label: "Opportunities" },
@@ -62,7 +63,23 @@ export type SandboxState = {
     contactId: string;
     start: string;
     status: "booked" | "confirmed" | "showed" | "noshow" | "cancelled";
+    source?: "calendar" | "contact";
   }[];
+  calling: {
+    fromNumberId: string;
+    outbound: "unset" | "browser";
+    forwardNumber: string;
+    missedTextEnabled: boolean;
+    missedText: string;
+    voicemailGreeting: string;
+    voicemailDropName: string;
+    voicemailDropStatus: "none" | "draft";
+    recording: boolean;
+    recordingAnnouncement: string;
+    device: "web" | "mobile";
+    queue: { id: string; contactId: string; started: boolean; done: boolean }[];
+    calls: { id: string; contactId: string; origin: "dialer" | "contact" | "queue" | "mobile"; disposition: string; note: string; followUpTask: string }[];
+  };
   stages: { id: string; name: string }[];
   opportunities: {
     id: string;
@@ -105,6 +122,20 @@ export type Action =
   | { type: "createTemplate"; name: string; channel: "sms" | "email"; body: string }
   | { type: "createCalendar"; name: string; duration: number; location: string }
   | { type: "bookAppointment"; calendarId: string; contactId: string; start: string }
+  | { type: "bookFromContact"; calendarId: string; contactId: string; start: string }
+  | { type: "setCallingFrom"; numberId: string }
+  | { type: "placeCall"; contactId: string; origin: "dialer" | "contact" | "queue" | "mobile" }
+  | { type: "startQueue"; queueId: string }
+  | { type: "completeQueue"; queueId: string }
+  | { type: "setOutboundBrowser" }
+  | { type: "setForwardNumber"; number: string }
+  | { type: "setMissedText"; message: string }
+  | { type: "setVoicemailGreeting"; name: string }
+  | { type: "saveVoicemailDrop"; name: string }
+  | { type: "setRecording"; announcement: string }
+  | { type: "setDevice"; device: "web" | "mobile" }
+  | { type: "setDisposition"; callId: string; disposition: string }
+  | { type: "setCallFollowUp"; callId: string; note: string; task: string }
   | { type: "setAppointmentStatus"; appointmentId: string; status: SandboxState["appointments"][number]["status"] }
   | { type: "createContact"; firstName: string; lastName: string; email: string; phone: string; company: string; tags: string[] }
   | { type: "addTag"; contactId: string; tag: string }

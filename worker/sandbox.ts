@@ -2,12 +2,13 @@ import type { Hono } from "hono";
 import { isSandboxState } from "../shared/sandbox/engine.ts";
 import { getMission, missionComplete, missionsForLesson, missionsForModule, publicMissions } from "../shared/sandbox/missions.ts";
 import { missionScore } from "../shared/sandbox/score.ts";
-import { seedState } from "../shared/sandbox/seed.ts";
+import { normalizeSandbox, seedState } from "../shared/sandbox/seed.ts";
+import type { TraineeRole } from "../shared/roles.ts";
 import { HttpError, dbFailure, readObject } from "./http.ts";
 
 type AppEnv = {
   Bindings: Env;
-  Variables: { trainee: { id: string; name: string; sessionId: string } };
+  Variables: { trainee: { id: string; name: string; sessionId: string; role: TraineeRole } };
 };
 
 export function registerSandbox(app: Hono<AppEnv>) {
@@ -21,7 +22,7 @@ export function registerSandbox(app: Hono<AppEnv>) {
       if (row) {
         try {
           const parsed: unknown = JSON.parse(row.state_json);
-          if (isSandboxState(parsed)) state = parsed;
+          if (isSandboxState(parsed)) state = normalizeSandbox(parsed);
         } catch {
           state = seedState();
         }

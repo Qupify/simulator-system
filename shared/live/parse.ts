@@ -134,6 +134,34 @@ export function parseProducts(payload: unknown): LiveProduct[] {
   });
 }
 
+export function parseConversationIds(payload: unknown): string[] {
+  return listFrom(payload, ["conversations", "data"]).flatMap((entry) => {
+    const item = record(entry);
+    const id = text(item?.id);
+    return id ? [id] : [];
+  });
+}
+
+function isCallType(value: unknown): boolean {
+  if (typeof value === "number") return false;
+  const label = text(value).toLowerCase().replace(/[_-]+/g, " ");
+  return label === "call" || label === "type call" || label.includes("call");
+}
+
+export function parseCallMessages(payload: unknown): string[] {
+  const body = record(payload);
+  const nested = body ? record(body.messages) : null;
+  const rows = nested ? listFrom(nested, ["messages", "data"]) : listFrom(payload, ["messages", "data"]);
+  return rows.flatMap((entry) => {
+    const item = record(entry);
+    if (!item) return [];
+    const kind = item.messageType ?? item.type ?? item.message_type;
+    if (!isCallType(kind)) return [];
+    const detail = text(item.body ?? item.subject ?? item.altId ?? item.alt_id) || "call";
+    return [detail];
+  });
+}
+
 export function parseWorkflows(payload: unknown): { name: string }[] {
   return listFrom(payload, ["workflows", "data"]).flatMap((entry) => {
     const item = record(entry);

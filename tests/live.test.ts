@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isMarker, makeMarker } from "../shared/live/marker.ts";
 import { getLiveMission, liveMissions } from "../shared/live/missions.ts";
-import { parseContacts, parseOpportunities, parsePipelines, parseProducts } from "../shared/live/parse.ts";
+import { parseCallMessages, parseContacts, parseOpportunities, parsePipelines, parseProducts } from "../shared/live/parse.ts";
+import { ADMIN_LIVE_AREAS, SALES_AGENT_LIVE_AREAS, canAccessLiveArea, parseRole, roleLabel } from "../shared/roles.ts";
 import type { LiveWorld } from "../shared/live/types.ts";
 import { allPassed, liveScore, verifyLiveMission } from "../shared/live/verify.ts";
 import { ghlGet, loadPracticeWorld } from "../worker/ghl.ts";
@@ -13,6 +14,7 @@ function world(extra: Partial<LiveWorld> = {}): LiveWorld {
   return {
     contacts: [],
     notesByContact: {},
+    callsByContact: {},
     tasksByContact: {},
     appointmentsByContact: {},
     opportunities: [],
@@ -96,6 +98,48 @@ test("contact, note, task, appointment, deal, product, and workflow checks", () 
   assert.equal(otherPipeline[0]?.pass, false);
 });
 
+test("sales agents open calling and five sales areas, and everything else is admin only", () => {
+  assert.deepEqual([...SALES_AGENT_LIVE_AREAS], ["Contacts", "Conversations", "Calendars", "Opportunities", "Payments", "Calling"]);
+  for (const area of SALES_AGENT_LIVE_AREAS) {
+    assert.equal(canAccessLiveArea("sales_agent", area), true, area);
+    assert.equal(canAccessLiveArea("admin", area), true, area);
+  }
+  for (const area of ADMIN_LIVE_AREAS) {
+    assert.equal(canAccessLiveArea("sales_agent", area), false, area);
+    assert.equal(canAccessLiveArea("admin", area), true, area);
+  }
+  assert.equal(canAccessLiveArea("sales_agent", "Future Area"), false);
+  assert.equal(canAccessLiveArea("admin", "Future Area"), true);
+  const outside = [...new Set(liveMissions.map((mission) => mission.area))].filter(
+    (area) => !(SALES_AGENT_LIVE_AREAS as readonly string[]).includes(area) && !(ADMIN_LIVE_AREAS as readonly string[]).includes(area),
+  );
+  assert.deepEqual(outside, []);
+  assert.equal(parseRole("admin"), "admin");
+  assert.equal(parseRole("sales_agent"), "sales_agent");
+  assert.equal(parseRole("user"), "sales_agent");
+  assert.equal(roleLabel("sales_agent"), "Sales Agent");
+  assert.equal(roleLabel("admin"), "Admin");
+  assert.equal(getLiveMission("live-contact-book")?.area, "Contacts");
+  assert.equal(getLiveMission("live-call-placed")?.area, "Calling");
+  assert.equal(verifyLiveMission("live-contact-book", marker, world({ appointmentsByContact: { new: ["Tuesday"] }, contacts: [{ id: "new", name: marker, email: "", phone: "", tags: [], company: "", customText: "" }] }))[0]?.pass, true);
+});
+
+test("a call message counts and a text does not", () => {
+  const calls = parseCallMessages({ messages: { messages: [{ messageType: "TYPE_CALL", body: "completed" }, { messageType: "TYPE_SMS", body: "hello" }] } });
+  assert.deepEqual(calls, ["completed"]);
+  const passed = verifyLiveMission(
+    "live-call-placed",
+    marker,
+    world({
+      contacts: [{ id: "new", name: marker, email: "", phone: "", tags: [], company: "", customText: "" }],
+      callsByContact: { new: ["completed"] },
+    }),
+  );
+  assert.equal(passed[0]?.pass, true);
+  const missed = verifyLiveMission("live-call-placed", marker, world());
+  assert.equal(missed[0]?.pass, false);
+});
+
 test("every area has a live mission and self-checks are labeled", () => {
   const areas = new Set(liveMissions.map((mission) => mission.area));
   assert.ok(areas.size >= 10);
@@ -142,6 +186,7 @@ test("the HighLevel client is read-only and hides the token", async () => {
     if (url.includes("/opportunities/search")) return Response.json({ opportunities: [] });
     if (url.includes("/products")) return Response.json({ products: [] });
     if (url.includes("/workflows")) return Response.json({ workflows: [{ name: `Quiet ${marker}` }] });
+    if (url.includes("/conversations/")) return Response.json({ conversations: [] });
     return new Response("no", { status: 500 });
   };
   const loaded = await loadPracticeWorld(token, "9TDdGedysudwjqUEmAfD", marker, fetchImpl);

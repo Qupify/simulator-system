@@ -5,6 +5,7 @@ export type LiveArea =
   | "Conversations"
   | "Calendars"
   | "Contacts"
+  | "Calling"
   | "Opportunities"
   | "Payments"
   | "Marketing"
@@ -52,6 +53,7 @@ export type LiveProduct = { name: string; price: number | null };
 export type LiveWorld = {
   contacts: LiveContact[];
   notesByContact: Record<string, string[]>;
+  callsByContact: Record<string, string[]>;
   tasksByContact: Record<string, string[]>;
   appointmentsByContact: Record<string, string[]>;
   opportunities: LiveOpportunity[];

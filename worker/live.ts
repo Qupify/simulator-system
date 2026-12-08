@@ -1,7 +1,9 @@
 import type { Hono } from "hono";
 import { isMarker, makeMarker } from "../shared/live/marker.ts";
 import { getLiveMission, liveMissions } from "../shared/live/missions.ts";
+import type { LiveMission } from "../shared/live/types.ts";
 import { allPassed, liveScore, verifyLiveMission } from "../shared/live/verify.ts";
+import { canAccessLiveArea, roleLabel, type TraineeRole } from "../shared/roles.ts";
 import { HttpError, dbFailure, readObject } from "./http.ts";
 import { GhlError, liveConfigured, loadPracticeWorld, locationId, type GhlConfig } from "./ghl.ts";
 
@@ -11,8 +13,12 @@ function ghlConfig(env: Env): GhlConfig {
 
 type AppEnv = {
   Bindings: Env;
-  Variables: { trainee: { id: string; name: string; sessionId: string } };
+  Variables: { trainee: { id: string; name: string; sessionId: string; role: TraineeRole } };
 };
+
+function assertLiveAccess(role: TraineeRole, mission: LiveMission): void {
+  if (!canAccessLiveArea(role, mission.area)) throw new HttpError(403, "Admin only.");
+}
 
 function publicMission(mission: (typeof liveMissions)[number], location: string) {
   const base = location ? `https://app.gohighlevel.com/v2/location/${location}/${mission.ghlPath}` : "https://app.gohighlevel.com";
@@ -41,9 +47,24 @@ export function registerLive(app: Hono<AppEnv>) {
 
   app.get("/api/live/missions", (c) => {
     const location = locationId(ghlConfig(c.env));
+    const role = c.get("trainee").role;
     return c.json({
       enabled: liveConfigured(ghlConfig(c.env)),
-      missions: liveMissions.map((mission) => publicMission(mission, location)),
+      role,
+      roleLabel: roleLabel(role),
+      missions: liveMissions
+        .filter((mission) => canAccessLiveArea(role, mission.area))
+        .map((mission) => publicMission(mission, location)),
+    });
+  });
+
+  app.get("/api/live/missions/:id", (c) => {
+    const mission = getLiveMission(c.req.param("id"));
+    if (!mission) throw new HttpError(404, "That live mission is not on the floor.");
+    assertLiveAccess(c.get("trainee").role, mission);
+    return c.json({
+      enabled: liveConfigured(ghlConfig(c.env)),
+      mission: publicMission(mission, locationId(ghlConfig(c.env))),
     });
   });
 
@@ -53,6 +74,7 @@ export function registerLive(app: Hono<AppEnv>) {
       const mission = getLiveMission(typeof body.missionId === "string" ? body.missionId : "");
       if (!mission) throw new HttpError(404, "That live mission is not on the floor.");
       const trainee = c.get("trainee");
+      assertLiveAccess(trainee.role, mission);
       const marker = makeMarker(trainee.id);
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
@@ -83,6 +105,7 @@ export function registerLive(app: Hono<AppEnv>) {
       if (!attempt || attempt.trainee_id !== trainee.id) throw new HttpError(404, "That attempt is not yours.");
       const mission = getLiveMission(attempt.mission_id);
       if (!mission || !isMarker(attempt.marker)) throw new HttpError(404, "That live mission is not on the floor.");
+      assertLiveAccess(trainee.role, mission);
       if (mission.mode === "self") throw new HttpError(400, "This mission is a self-check. Confirm the checklist instead.");
       const config = ghlConfig(c.env);
       if (!liveConfigured(config)) {
@@ -124,6 +147,7 @@ export function registerLive(app: Hono<AppEnv>) {
       if (!attempt || attempt.trainee_id !== trainee.id) throw new HttpError(404, "That attempt is not yours.");
       const mission = getLiveMission(attempt.mission_id);
       if (!mission || mission.mode !== "self") throw new HttpError(400, "This mission is checked against HighLevel, not a checklist.");
+      assertLiveAccess(trainee.role, mission);
       const answers = body.answers;
       if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
         throw new HttpError(400, "Confirm each item on the checklist.");

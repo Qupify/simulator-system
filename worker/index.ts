@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { accessGranted } from "../shared/access.ts";
+import { canAccessLiveArea, parseRole, roleLabel, type TraineeRole } from "../shared/roles.ts";
 import { findLesson, getModule, lessonCount, modules } from "../shared/modules/index.ts";
 import { toPublicModule, toPublicScenario } from "../shared/public.ts";
 import { firstName, getScenario, scenarios } from "../shared/scenarios/index.ts";
@@ -24,7 +25,7 @@ import { lessonPractice, modulePractice, registerSandbox } from "./sandbox.ts";
 const COOKIE = "lp7_session";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 
-type Trainee = { id: string; name: string; sessionId: string };
+type Trainee = { id: string; name: string; sessionId: string; role: TraineeRole };
 type AppEnv = { Bindings: Env; Variables: { trainee: Trainee } };
 
 const app = new Hono<AppEnv>();
@@ -84,12 +85,13 @@ app.post("/api/auth/join", async (c) => {
 
     const now = new Date().toISOString();
     const key = name.toLocaleLowerCase();
-    const existing = await c.env.DB.prepare("SELECT id, name FROM trainees WHERE name_key = ?")
+    const existing = await c.env.DB.prepare("SELECT id, name, role FROM trainees WHERE name_key = ?")
       .bind(key)
-      .first<{ id: string; name: string }>();
+      .first<{ id: string; name: string; role: string }>();
 
     let traineeId = existing?.id;
     let display = existing?.name ?? name;
+    let role = parseRole(existing?.role);
     if (!traineeId) {
       traineeId = crypto.randomUUID();
       try {
@@ -101,12 +103,13 @@ app.post("/api/auth/join", async (c) => {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (!message.includes("UNIQUE")) dbFailure(error);
-        const again = await c.env.DB.prepare("SELECT id, name FROM trainees WHERE name_key = ?")
+        const again = await c.env.DB.prepare("SELECT id, name, role FROM trainees WHERE name_key = ?")
           .bind(key)
-          .first<{ id: string; name: string }>();
+          .first<{ id: string; name: string; role: string }>();
         if (!again) dbFailure(error);
         traineeId = again.id;
         display = again.name;
+        role = parseRole(again.role);
       }
     } else {
       await c.env.DB.prepare("UPDATE trainees SET last_seen_at = ? WHERE id = ?").bind(now, traineeId).run();
@@ -127,7 +130,7 @@ app.post("/api/auth/join", async (c) => {
       path: "/",
       maxAge: SESSION_MS / 1000,
     });
-    return c.json({ trainee: { id: traineeId, name: display } });
+    return c.json({ trainee: { id: traineeId, name: display, role, roleLabel: roleLabel(role) } });
   } catch (error) {
     dbFailure(error);
   }
@@ -148,7 +151,7 @@ app.post("/api/auth/logout", async (c) => {
 
 app.get("/api/me", (c) => {
   const trainee = c.get("trainee");
-  return c.json({ trainee: { id: trainee.id, name: trainee.name } });
+  return c.json({ trainee: { id: trainee.id, name: trainee.name, role: trainee.role, roleLabel: roleLabel(trainee.role) } });
 });
 
 app.get("/api/dashboard", async (c) => {
@@ -254,13 +257,15 @@ app.get("/api/modules/:id", async (c) => {
         quizBest: best ? { score: best.score, total: best.total } : null,
         quizAttempts: quizzes.results.length,
         practiceMissions: modulePractice(module.lessons.map((lesson) => lesson.id)),
-        liveMissions: liveMissionsForModule(module.id).map((mission) => ({
-          id: mission.id,
-          title: mission.title,
-          area: mission.area,
-          mode: mission.mode,
-          summary: mission.summary,
-        })),
+        liveMissions: liveMissionsForModule(module.id)
+          .filter((mission) => canAccessLiveArea(trainee.role, mission.area))
+          .map((mission) => ({
+            id: mission.id,
+            title: mission.title,
+            area: mission.area,
+            mode: mission.mode,
+            summary: mission.summary,
+          })),
       },
     });
   } catch (error) {
@@ -716,18 +721,18 @@ async function loadSession(db: D1Database, token: string | undefined): Promise<T
   if (!token) return null;
   const row = await db
     .prepare(
-      `SELECT s.id AS session_id, s.expires_at, t.id, t.name
+      `SELECT s.id AS session_id, s.expires_at, t.id, t.name, t.role
        FROM sessions s JOIN trainees t ON t.id = s.trainee_id
        WHERE s.id = ?`,
     )
     .bind(token)
-    .first<{ session_id: string; expires_at: string; id: string; name: string }>();
+    .first<{ session_id: string; expires_at: string; id: string; name: string; role: string }>();
   if (!row) return null;
   if (row.expires_at < new Date().toISOString()) {
     await db.prepare("DELETE FROM sessions WHERE id = ?").bind(token).run();
     return null;
   }
-  return { id: row.id, name: row.name, sessionId: row.session_id };
+  return { id: row.id, name: row.name, sessionId: row.session_id, role: parseRole(row.role) };
 }
 
 async function touch(db: D1Database, traineeId: string): Promise<void> {

@@ -13,6 +13,17 @@ export function practiceContacts(world: LiveWorld, marker: string): LiveContact[
   return world.contacts.filter((contact) => contactOwnsMarker(contact, marker));
 }
 
+function appointmentOnMarker(world: LiveWorld, marker: string, mine: LiveContact[]): LiveCheck {
+  return {
+    id: "booked",
+    label: "Your practice contact has an appointment",
+    pass: mine.some((contact) => (world.appointmentsByContact[contact.id] ?? []).length > 0),
+    detail: mine.length
+      ? "Looked for appointments on the contact that has your marker."
+      : `Book the contact that carries ${marker}, not an existing customer.`,
+  };
+}
+
 function joined(world: LiveWorld, marker: string, bucket: Record<string, string[]>): string {
   return practiceContacts(world, marker)
     .flatMap((contact) => bucket[contact.id] ?? [])
@@ -61,14 +72,17 @@ export function verifyLiveMission(missionId: string, marker: string, world: Live
         },
       ];
     case "live-appointment":
+    case "live-contact-book":
+      return [appointmentOnMarker(world, marker, mine)];
+    case "live-call-placed":
       return [
         {
-          id: "booked",
-          label: "Your practice contact has an appointment",
-          pass: mine.some((contact) => (world.appointmentsByContact[contact.id] ?? []).length > 0),
+          id: "call",
+          label: "A call is logged on your practice contact",
+          pass: mine.some((contact) => (world.callsByContact[contact.id] ?? []).length > 0),
           detail: mine.length
-            ? "Looked for appointments on the contact that has your marker."
-            : "Book the contact that carries your marker, not an existing customer.",
+            ? "Looked for a call message on the contact that has your marker."
+            : "Call only a team test number on the contact that carries your marker.",
         },
       ];
     case "live-opportunity":

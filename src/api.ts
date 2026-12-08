@@ -25,7 +25,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export type Trainee = { id: string; name: string };
+export type Trainee = { id: string; name: string; role?: "sales_agent" | "admin"; roleLabel?: string };
 
 export type Level = "Foundation" | "Core" | "Advanced";
 

@@ -42,7 +42,10 @@ export function Shell({
             <span className="avatar" aria-hidden="true">
               {initials(trainee.name)}
             </span>
-            <span className="who-name">{trainee.name}</span>
+            <span className="who-name">
+              {trainee.name}
+              {trainee.roleLabel ? <small data-testid="trainee-role">{trainee.roleLabel}</small> : null}
+            </span>
             <button type="button" className="text-button" onClick={() => void onLogout()}>
               Sign out
             </button>

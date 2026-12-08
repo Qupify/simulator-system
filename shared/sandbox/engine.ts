@@ -20,7 +20,8 @@ function statusFor(stageId: string): "open" | "won" | "lost" {
   return "open";
 }
 
-export function reduce(state: SandboxState, action: Action): SandboxState {
+export function reduce(incoming: SandboxState, action: Action): SandboxState {
+  const state = incoming.calling ? incoming : { ...incoming, calling: seedState().calling };
   switch (action.type) {
     case "setRange":
       return { ...state, dashboard: { ...state.dashboard, range: action.range } };
@@ -74,7 +75,14 @@ export function reduce(state: SandboxState, action: Action): SandboxState {
         ...next.state,
         appointments: [
           ...state.appointments,
-          { id: next.id, calendarId: action.calendarId, contactId: action.contactId, start: clean(action.start), status: "booked" },
+          {
+            id: next.id,
+            calendarId: action.calendarId,
+            contactId: action.contactId,
+            start: clean(action.start),
+            status: "booked",
+            source: "calendar",
+          },
         ],
       };
     }
@@ -372,6 +380,110 @@ export function reduce(state: SandboxState, action: Action): SandboxState {
       if (!key) return state;
       const next = nid(state, "cv");
       return { ...next.state, customValues: [...state.customValues, { id: next.id, key, value: clean(action.value) }] };
+    }
+    case "bookFromContact": {
+      if (!action.calendarId || !action.contactId || !clean(action.start)) return state;
+      if (!state.calendars.some((calendar) => calendar.id === action.calendarId)) return state;
+      if (!state.contacts.some((contact) => contact.id === action.contactId)) return state;
+      const next = nid(state, "appt");
+      return {
+        ...next.state,
+        appointments: [
+          ...state.appointments,
+          {
+            id: next.id,
+            calendarId: action.calendarId,
+            contactId: action.contactId,
+            start: clean(action.start),
+            status: "booked",
+            source: "contact",
+          },
+        ],
+      };
+    }
+    case "setCallingFrom":
+      return { ...state, calling: { ...state.calling, fromNumberId: action.numberId } };
+    case "placeCall": {
+      if (!state.contacts.some((contact) => contact.id === action.contactId)) return state;
+      const next = nid(state, "call");
+      return {
+        ...next.state,
+        calling: {
+          ...next.state.calling,
+          calls: [
+            ...next.state.calling.calls,
+            { id: next.id, contactId: action.contactId, origin: action.origin, disposition: "", note: "", followUpTask: "" },
+          ],
+        },
+      };
+    }
+    case "startQueue":
+      return {
+        ...state,
+        calling: {
+          ...state.calling,
+          queue: state.calling.queue.map((item) => (item.id === action.queueId ? { ...item, started: true } : item)),
+        },
+      };
+    case "completeQueue":
+      return {
+        ...state,
+        calling: {
+          ...state.calling,
+          queue: state.calling.queue.map((item) => (item.id === action.queueId && item.started ? { ...item, done: true } : item)),
+        },
+      };
+    case "setOutboundBrowser":
+      return { ...state, calling: { ...state.calling, outbound: "browser" } };
+    case "setForwardNumber": {
+      const number = clean(action.number);
+      if (number.length < 7) return state;
+      return { ...state, calling: { ...state.calling, forwardNumber: number } };
+    }
+    case "setMissedText": {
+      const message = clean(action.message);
+      if (!message) return state;
+      return { ...state, calling: { ...state.calling, missedTextEnabled: true, missedText: message } };
+    }
+    case "setVoicemailGreeting": {
+      const name = clean(action.name);
+      if (!name) return state;
+      return { ...state, calling: { ...state.calling, voicemailGreeting: name } };
+    }
+    case "saveVoicemailDrop": {
+      const name = clean(action.name);
+      if (!name) return state;
+      return { ...state, calling: { ...state.calling, voicemailDropName: name, voicemailDropStatus: "draft" } };
+    }
+    case "setRecording": {
+      const announcement = clean(action.announcement);
+      if (!announcement.toLowerCase().includes("recorded")) return state;
+      return { ...state, calling: { ...state.calling, recording: true, recordingAnnouncement: announcement } };
+    }
+    case "setDevice":
+      return { ...state, calling: { ...state.calling, device: action.device } };
+    case "setDisposition": {
+      const disposition = clean(action.disposition);
+      if (!disposition) return state;
+      return {
+        ...state,
+        calling: {
+          ...state.calling,
+          calls: state.calling.calls.map((call) => (call.id === action.callId ? { ...call, disposition } : call)),
+        },
+      };
+    }
+    case "setCallFollowUp": {
+      const note = clean(action.note);
+      const task = clean(action.task);
+      if (!note || !task) return state;
+      return {
+        ...state,
+        calling: {
+          ...state.calling,
+          calls: state.calling.calls.map((call) => (call.id === action.callId ? { ...call, note, followUpTask: task } : call)),
+        },
+      };
     }
     case "connectIntegration":
       return {
