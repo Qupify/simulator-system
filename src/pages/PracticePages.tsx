@@ -19,7 +19,7 @@ export function PracticePage() {
         <p className="eyebrow">Role-play</p>
         <h1>Call someone who will push back.</h1>
         <p className="lede">
-          Each scenario has a person, a difficulty, and a job. Talk in the box, or use your mic. When Workers AI is unavailable, the prospect follows a practice script and the scorecard uses the built-in rubric.
+          Each scenario has a person, a difficulty, and a job. Chat by typing, or place a hands-free call. When Workers AI is unavailable, the prospect follows a practice script and the scorecard uses the built-in rubric.
         </p>
       </header>
       <div className="card-grid">
@@ -55,16 +55,16 @@ export function BriefingPage() {
   if (error) return <ErrorNote message={error} />;
   if (!scenario) return <Loading />;
 
-  async function start() {
+  async function start(mode: "chat" | "call") {
     setPending(true);
     try {
       const result = await api<{ simulation: Simulation }>("/api/simulations", {
         method: "POST",
         body: JSON.stringify({ scenarioId: scenario!.id }),
       });
-      navigate(`/calls/${result.simulation.id}`);
+      navigate(`/calls/${result.simulation.id}?mode=${mode}`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not start the call.");
+      setError(caught instanceof Error ? caught.message : "Could not start.");
       setPending(false);
     }
   }
@@ -101,9 +101,15 @@ export function BriefingPage() {
           </p>
         </div>
       </section>
-      <button className="btn" type="button" data-testid="start-call" onClick={() => void start()} disabled={pending}>
-        {pending ? "Dialing…" : "Start the call"}
-      </button>
+      <div className="call-controls">
+        <button className="btn" type="button" data-testid="start-chat" onClick={() => void start("chat")} disabled={pending}>
+          {pending ? "Starting…" : "Chat"}
+        </button>
+        <button className="btn secondary" type="button" data-testid="start-call" onClick={() => void start("call")} disabled={pending}>
+          {pending ? "Starting…" : "Call"}
+        </button>
+      </div>
+      <p className="quiet">Chat is typed. Call keeps the microphone open and the prospect answers out loud.</p>
     </div>
   );
 }

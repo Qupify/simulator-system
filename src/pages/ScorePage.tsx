@@ -40,7 +40,9 @@ export function ScorePage() {
           <p>
             {simulation.scenario.title} · {formatWhen(simulation.startedAt)}
           </p>
-          <p className="quiet">{card.source === "ai" ? "Scored by the coaching model." : "Scored with the built-in rubric."}</p>
+          <p className="quiet" data-testid="score-source" data-source={card.source}>
+            {card.source === "ai" ? "Scored by the coaching model." : "Scored with the built-in rubric."}
+          </p>
         </div>
         <p className="overall" data-testid="overall-score">
           <strong>{card.overall}</strong>
