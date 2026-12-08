@@ -98,6 +98,20 @@ export function ModulePage() {
         <strong>On a live call</strong>
         <p>{module.practice}</p>
       </aside>
+      {module.liveMissions.length > 0 ? (
+        <section>
+          <h2>Do this in LP7 Demo</h2>
+          <div className="card-grid">
+            {module.liveMissions.map((mission) => (
+              <Link key={mission.id} className="feature-card" to={`/live/${mission.id}`}>
+                <span className="eyebrow">Live GHL · {mission.mode === "self" ? "Self-check" : "API check"}</span>
+                <h2>{mission.title}</h2>
+                <p>{mission.summary}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {module.practiceMissions.length > 0 ? (
         <section>
           <h2>Practice this in the sandbox</h2>

@@ -7,6 +7,7 @@ import { BriefingPage, PracticePage } from "./pages/PracticePages.tsx";
 import { CallPage } from "./pages/CallPage.tsx";
 import { ScorePage } from "./pages/ScorePage.tsx";
 import { Shell } from "./shell.tsx";
+import { LiveHome, LiveMissionPage } from "./pages/LivePage.tsx";
 import { SandboxHome, SandboxWorkspace } from "./pages/SandboxPage.tsx";
 import { TeamPage, TraineePage } from "./pages/TeamPage.tsx";
 
@@ -48,6 +49,8 @@ export function App() {
         <Route path="practice/:scenarioId" element={<BriefingPage />} />
         <Route path="calls/:simulationId" element={<CallPage />} />
         <Route path="calls/:simulationId/score" element={<ScorePage />} />
+        <Route path="live" element={<LiveHome />} />
+        <Route path="live/:missionId" element={<LiveMissionPage />} />
         <Route path="sandbox" element={<SandboxHome />} />
         <Route path="sandbox/:area" element={<SandboxWorkspace />} />
         <Route path="team" element={<TeamPage />} />

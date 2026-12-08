@@ -15,7 +15,9 @@ import {
   usableProspectLine,
 } from "./ai.ts";
 import { HttpError, cleanName, dbFailure, readObject } from "./http.ts";
+import { liveMissionsForModule } from "../shared/live/missions.ts";
 import { getMission } from "../shared/sandbox/missions.ts";
+import { registerLive, liveMissionTitle } from "./live.ts";
 import { lessonPractice, modulePractice, registerSandbox } from "./sandbox.ts";
 
 const COOKIE = "lp7_session";
@@ -251,6 +253,13 @@ app.get("/api/modules/:id", async (c) => {
         quizBest: best ? { score: best.score, total: best.total } : null,
         quizAttempts: quizzes.results.length,
         practiceMissions: modulePractice(module.lessons.map((lesson) => lesson.id)),
+        liveMissions: liveMissionsForModule(module.id).map((mission) => ({
+          id: mission.id,
+          title: mission.title,
+          area: mission.area,
+          mode: mission.mode,
+          summary: mission.summary,
+        })),
       },
     });
   } catch (error) {
@@ -551,7 +560,9 @@ app.get("/api/team", async (c) => {
         (SELECT COUNT(*) FROM simulations s WHERE s.trainee_id = t.id AND s.status = 'completed') AS sims_done,
         (SELECT AVG(s.score_overall) FROM simulations s WHERE s.trainee_id = t.id AND s.status = 'completed') AS sim_avg,
         (SELECT COUNT(DISTINCT mission_id) FROM mission_attempts m WHERE m.trainee_id = t.id) AS missions_done,
-        (SELECT AVG(m.score) FROM mission_attempts m WHERE m.trainee_id = t.id) AS mission_avg
+        (SELECT AVG(m.score) FROM mission_attempts m WHERE m.trainee_id = t.id) AS mission_avg,
+        (SELECT COUNT(DISTINCT mission_id) FROM live_mission_attempts l WHERE l.trainee_id = t.id AND l.status = 'passed') AS live_done,
+        (SELECT AVG(l.score) FROM live_mission_attempts l WHERE l.trainee_id = t.id AND l.status = 'passed') AS live_avg
        FROM trainees t
        ORDER BY t.last_seen_at DESC`,
     ).all<TeamRow>();
@@ -568,6 +579,8 @@ app.get("/api/team", async (c) => {
         simulationAverage: numberOrNull(row.sim_avg),
         missionsCompleted: numberOrZero(row.missions_done),
         missionAverage: numberOrNull(row.mission_avg),
+        livePassed: numberOrZero(row.live_done),
+        liveAverage: numberOrNull(row.live_avg),
       })),
     });
   } catch (error) {
@@ -583,7 +596,7 @@ app.get("/api/team/:id", async (c) => {
       .bind(c.req.param("id"))
       .first<{ id: string; name: string; created_at: string; last_seen_at: string }>();
     if (!trainee) throw new HttpError(404, "That trainee is not on the floor.");
-    const [doneRows, quizRows, simRows, missionRows] = await Promise.all([
+    const [doneRows, quizRows, simRows, missionRows, liveRows] = await Promise.all([
       c.env.DB.prepare("SELECT lesson_id, module_id FROM lesson_progress WHERE trainee_id = ?")
         .bind(trainee.id)
         .all<{ lesson_id: string; module_id: string }>(),
@@ -604,6 +617,11 @@ app.get("/api/team/:id", async (c) => {
       )
         .bind(trainee.id)
         .all<MissionRow>(),
+      c.env.DB.prepare(
+        "SELECT id, mission_id, marker, mode, status, score, detail, started_at, completed_at FROM live_mission_attempts WHERE trainee_id = ? ORDER BY started_at DESC",
+      )
+        .bind(trainee.id)
+        .all<LiveRow>(),
     ]);
     const done = new Set(doneRows.results.map((row) => row.lesson_id));
     const bestQuiz = bestByModule(quizRows.results);
@@ -655,6 +673,18 @@ app.get("/api/team/:id", async (c) => {
         mistakes: row.mistakes,
         completedAt: row.completed_at,
       })),
+      liveMissions: liveRows.results.map((row) => ({
+        id: row.id,
+        missionId: row.mission_id,
+        title: liveMissionTitle(row.mission_id),
+        marker: row.marker,
+        mode: row.mode,
+        status: row.status,
+        score: row.score,
+        detail: row.detail,
+        startedAt: row.started_at,
+        completedAt: row.completed_at,
+      })),
     });
   } catch (error) {
     dbFailure(error);
@@ -662,6 +692,7 @@ app.get("/api/team/:id", async (c) => {
 });
 
 registerSandbox(app);
+registerLive(app);
 
 function publicMissionTitle(id: string): string {
   return getMission(id)?.title ?? id;
@@ -864,6 +895,20 @@ type TeamRow = {
   sim_avg: number | null;
   missions_done: number | null;
   mission_avg: number | null;
+  live_done: number | null;
+  live_avg: number | null;
+};
+
+type LiveRow = {
+  id: string;
+  mission_id: string;
+  marker: string;
+  mode: string;
+  status: string;
+  score: number | null;
+  detail: string | null;
+  started_at: string;
+  completed_at: string | null;
 };
 
 type MissionRow = {

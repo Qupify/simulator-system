@@ -1,0 +1,156 @@
+import type { Hono } from "hono";
+import { isMarker, makeMarker } from "../shared/live/marker.ts";
+import { getLiveMission, liveMissions } from "../shared/live/missions.ts";
+import { allPassed, liveScore, verifyLiveMission } from "../shared/live/verify.ts";
+import { HttpError, dbFailure, readObject } from "./http.ts";
+import { GhlError, liveConfigured, loadPracticeWorld, locationId, type GhlConfig } from "./ghl.ts";
+
+function ghlConfig(env: Env): GhlConfig {
+  return { token: env.GHL_PIT, locationId: env.GHL_LOCATION_ID };
+}
+
+type AppEnv = {
+  Bindings: Env;
+  Variables: { trainee: { id: string; name: string; sessionId: string } };
+};
+
+function publicMission(mission: (typeof liveMissions)[number], location: string) {
+  const base = location ? `https://app.gohighlevel.com/v2/location/${location}/${mission.ghlPath}` : "https://app.gohighlevel.com";
+  return {
+    id: mission.id,
+    area: mission.area,
+    title: mission.title,
+    summary: mission.summary,
+    mode: mission.mode,
+    steps: mission.steps,
+    warning: mission.warning,
+    checklist: mission.checklist,
+    url: base,
+  };
+}
+
+export function registerLive(app: Hono<AppEnv>) {
+  app.get("/api/live/status", (c) => {
+    const location = locationId(ghlConfig(c.env));
+    return c.json({
+      enabled: liveConfigured(ghlConfig(c.env)),
+      locationId: location || null,
+      accountName: "LP7 Demo",
+    });
+  });
+
+  app.get("/api/live/missions", (c) => {
+    const location = locationId(ghlConfig(c.env));
+    return c.json({
+      enabled: liveConfigured(ghlConfig(c.env)),
+      missions: liveMissions.map((mission) => publicMission(mission, location)),
+    });
+  });
+
+  app.post("/api/live/attempts", async (c) => {
+    try {
+      const body = await readObject(c.req.raw);
+      const mission = getLiveMission(typeof body.missionId === "string" ? body.missionId : "");
+      if (!mission) throw new HttpError(404, "That live mission is not on the floor.");
+      const trainee = c.get("trainee");
+      const marker = makeMarker(trainee.id);
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      await c.env.DB.prepare(
+        `INSERT INTO live_mission_attempts (id, trainee_id, mission_id, marker, mode, status, score, detail, started_at)
+         VALUES (?, ?, ?, ?, ?, 'started', NULL, NULL, ?)`,
+      )
+        .bind(id, trainee.id, mission.id, marker, mission.mode, now)
+        .run();
+      return c.json({
+        attemptId: id,
+        marker,
+        mission: publicMission(mission, locationId(ghlConfig(c.env))),
+      });
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
+  app.post("/api/live/attempts/:id/check", async (c) => {
+    try {
+      const trainee = c.get("trainee");
+      const attempt = await c.env.DB.prepare(
+        "SELECT id, trainee_id, mission_id, marker, mode, status FROM live_mission_attempts WHERE id = ?",
+      )
+        .bind(c.req.param("id"))
+        .first<{ id: string; trainee_id: string; mission_id: string; marker: string; mode: string; status: string }>();
+      if (!attempt || attempt.trainee_id !== trainee.id) throw new HttpError(404, "That attempt is not yours.");
+      const mission = getLiveMission(attempt.mission_id);
+      if (!mission || !isMarker(attempt.marker)) throw new HttpError(404, "That live mission is not on the floor.");
+      if (mission.mode === "self") throw new HttpError(400, "This mission is a self-check. Confirm the checklist instead.");
+      const config = ghlConfig(c.env);
+      if (!liveConfigured(config)) {
+        throw new HttpError(503, "Live checks are off until the private integration token is set.");
+      }
+      let checks;
+      try {
+        const world = await loadPracticeWorld(config.token ?? "", locationId(config), attempt.marker);
+        checks = verifyLiveMission(mission.id, attempt.marker, world);
+      } catch (error) {
+        if (error instanceof GhlError) throw new HttpError(error.status === 0 ? 503 : error.status, error.message);
+        throw error;
+      }
+      if (checks.length === 0) throw new HttpError(400, "This mission is not checked against HighLevel.");
+      const score = liveScore(checks);
+      const passed = allPassed(checks);
+      const now = new Date().toISOString();
+      const detail = checks.map((check) => `${check.pass ? "pass" : "miss"}: ${check.label}`).join("; ");
+      await c.env.DB.prepare(
+        "UPDATE live_mission_attempts SET status = ?, score = ?, detail = ?, completed_at = ? WHERE id = ?",
+      )
+        .bind(passed ? "passed" : "failed", score, detail, now, attempt.id)
+        .run();
+      return c.json({ status: passed ? "passed" : "failed", score, mode: "api", checks });
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
+  app.post("/api/live/attempts/:id/self-check", async (c) => {
+    try {
+      const body = await readObject(c.req.raw);
+      const trainee = c.get("trainee");
+      const attempt = await c.env.DB.prepare(
+        "SELECT id, trainee_id, mission_id, mode FROM live_mission_attempts WHERE id = ?",
+      )
+        .bind(c.req.param("id"))
+        .first<{ id: string; trainee_id: string; mission_id: string; mode: string }>();
+      if (!attempt || attempt.trainee_id !== trainee.id) throw new HttpError(404, "That attempt is not yours.");
+      const mission = getLiveMission(attempt.mission_id);
+      if (!mission || mission.mode !== "self") throw new HttpError(400, "This mission is checked against HighLevel, not a checklist.");
+      const answers = body.answers;
+      if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
+        throw new HttpError(400, "Confirm each item on the checklist.");
+      }
+      const record = answers as Record<string, unknown>;
+      const missing = mission.checklist.filter((item) => record[item.id] !== true);
+      if (missing.length > 0) {
+        throw new HttpError(400, "Confirm every item. This does not check HighLevel.");
+      }
+      const now = new Date().toISOString();
+      await c.env.DB.prepare(
+        "UPDATE live_mission_attempts SET status = 'passed', score = 100, detail = ?, completed_at = ? WHERE id = ?",
+      )
+        .bind("self-check confirmed", now, attempt.id)
+        .run();
+      return c.json({
+        status: "passed",
+        score: 100,
+        mode: "self",
+        checks: mission.checklist.map((item) => ({ id: item.id, label: item.label, pass: true, detail: "Confirmed by you. Not read from HighLevel." })),
+      });
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+}
+
+export function liveMissionTitle(id: string): string {
+  return getLiveMission(id)?.title ?? id;
+}

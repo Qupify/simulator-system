@@ -3,3 +3,7 @@
 # Set a shared code to keep random visitors out of the team floor.
 # Production: npx wrangler secret put TEAM_ACCESS_CODE
 TEAM_ACCESS_CODE=
+# Optional. Sub-account Private Integration token for live mission checks.
+# Leave unset and live checks stay off. Never commit a real token.
+# Production: npx wrangler secret put GHL_PIT
+# GHL_PIT=

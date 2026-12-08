@@ -77,6 +77,11 @@ export function HomePage() {
           <small>The library is still there when you want a refresher.</small>
         </Link>
       ) : null}
+      <Link className="continue" to="/live">
+        <span>Live GHL</span>
+        <strong>Practice in LP7 Demo</strong>
+        <small>Missions open the real sub-account. Checks only read records that carry your marker.</small>
+      </Link>
       <Link className="continue" to="/sandbox">
         <span>Practice workspace</span>
         <strong>Use Harbor Studio</strong>
