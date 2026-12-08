@@ -16,10 +16,11 @@ import {
   runModel,
   scorecardFromModel,
   scoringMessages,
-  speakProspect,
+  openProspectVoice,
   transcribeAudio,
   usableProspectLine,
 } from "./ai.ts";
+import { applyScoreCap } from "../shared/score-cap.ts";
 import { takeSentences } from "../shared/voice.ts";
 import { HttpError, cleanName, dbFailure, readObject } from "./http.ts";
 import { liveMissionsForModule } from "../shared/live/missions.ts";
@@ -599,16 +600,37 @@ app.post("/api/simulations/:id/messages", async (c) => {
   }
 });
 
+async function spokenResponse(env: Env, text: string): Promise<Response> {
+  if (!text) throw new HttpError(400, "Nothing to say.");
+  if (text.length > 500) throw new HttpError(400, "That line is too long to speak.");
+  if (!env.AI) throw new HttpError(503, "Prospect voice is off in this environment.");
+  try {
+    const audio = await openProspectVoice(env.AI, text);
+    if (audio instanceof ReadableStream) {
+      return new Response(audio, { headers: { "content-type": "audio/mpeg", "cache-control": "no-store" } });
+    }
+    return new Response(audio, { headers: { "content-type": "audio/mpeg", "cache-control": "no-store" } });
+  } catch (error) {
+    if (error instanceof Error && error.message === "prospect_voice_unavailable") {
+      throw new HttpError(503, "Prospect voice is unavailable. The browser will speak this line.");
+    }
+    throw error;
+  }
+}
+
+app.get("/api/voice/speak", async (c) => {
+  try {
+    return await spokenResponse(c.env, c.req.query("text")?.trim() ?? "");
+  } catch (error) {
+    dbFailure(error);
+  }
+});
+
 app.post("/api/voice/speak", async (c) => {
   try {
     const body = await readObject(c.req.raw);
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    if (!text) throw new HttpError(400, "Nothing to say.");
-    if (!c.env.AI) throw new HttpError(503, "Prospect voice is off in this environment.");
-    const spoken = await speakProspect(c.env.AI, text);
-    return new Response(spoken.bytes, {
-      headers: { "content-type": spoken.contentType, "cache-control": "no-store" },
-    });
+    return await spokenResponse(c.env, text);
   } catch (error) {
     dbFailure(error);
   }
@@ -666,7 +688,11 @@ app.post("/api/simulations/:id/complete", async (c) => {
         });
         const generated = extractAiText(raw);
         const parsed = scorecardFromModel(generated, scenario.suggestedLines);
-        if (parsed) scorecard = parsed;
+        if (parsed) {
+          const transcript = traineeLines.join("\n").toLowerCase();
+          const evidence = (parsed.evidence ?? []).filter((quote) => transcript.includes(quote.trim().toLowerCase()));
+          scorecard = { ...parsed, evidence };
+        }
         else {
           console.error(
             JSON.stringify({
@@ -687,6 +713,7 @@ app.post("/api/simulations/:id/complete", async (c) => {
         );
       }
     }
+    scorecard = applyScoreCap(scorecard, traineeLines);
     const now = new Date().toISOString();
     await c.env.DB.prepare(
       `UPDATE simulations

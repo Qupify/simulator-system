@@ -1,4 +1,7 @@
+import { audioBase64, decodeAudio } from "../shared/audio.ts";
 import { extractAiText } from "../shared/ai-text.ts";
+
+export { decodeAudio };
 import type { Scenario } from "../shared/types.ts";
 
 export { describeAiResult, extractAiText, scorecardFromModel, usableProspectLine } from "../shared/ai-text.ts";
@@ -83,47 +86,31 @@ export function prospectMessages(
   ];
 }
 
-const WHISPER = "@cf/openai/whisper-tiny-en";
+const WHISPER = "@cf/openai/whisper-large-v3-turbo";
 const AURA = "@cf/deepgram/aura-2-en";
-const MELO = "@cf/myshell-ai/melotts";
 
-function decodeAudio(result: unknown): Uint8Array | null {
-  if (result instanceof Uint8Array) return result;
-  if (result instanceof ArrayBuffer) return new Uint8Array(result);
-  if (typeof result === "string" && result.length > 16) {
-    try {
-      const binary = atob(result);
-      const bytes = new Uint8Array(binary.length);
-      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-      return bytes;
-    } catch {
-      return null;
-    }
-  }
-  if (result && typeof result === "object" && "audio" in result) {
-    return decodeAudio((result as { audio: unknown }).audio);
-  }
-  return null;
-}
-
-/** Aura 2 is the conversational voice. MeloTTS is the backup if Aura is unavailable. */
-export async function speakProspect(ai: Ai, text: string): Promise<{ bytes: Uint8Array; contentType: string }> {
+export async function openProspectVoice(ai: Ai, text: string): Promise<ReadableStream<Uint8Array> | Uint8Array> {
   const line = text.trim().slice(0, 500);
+  if (!line) throw new Error("prospect_voice_unavailable");
+  let aura: unknown;
   try {
-    const aura = await ai.run(AURA, { text: line, speaker: "asteria", encoding: "mp3" });
-    const bytes = decodeAudio(aura);
-    if (bytes && bytes.byteLength > 32) return { bytes, contentType: "audio/mpeg" };
+    aura = await ai.run(AURA, { text: line, speaker: "asteria", encoding: "mp3" });
   } catch (error) {
     console.error(JSON.stringify({ message: "aura_tts_failed", error: error instanceof Error ? error.message : String(error) }));
+    throw new Error("prospect_voice_unavailable");
   }
-  const melo = await ai.run(MELO, { prompt: line, lang: "en" });
-  const bytes = decodeAudio(melo);
-  if (!bytes || bytes.byteLength < 32) throw new Error("prospect_voice_empty");
-  return { bytes, contentType: "audio/wav" };
+  if (typeof ReadableStream !== "undefined" && aura instanceof ReadableStream) return aura;
+  const bytes = await decodeAudio(aura);
+  if (!bytes || bytes.byteLength < 32) throw new Error("prospect_voice_unavailable");
+  return bytes;
 }
 
 export async function transcribeAudio(ai: Ai, bytes: Uint8Array): Promise<string> {
-  const result = await ai.run(WHISPER, { audio: Array.from(bytes) });
+  const result = await ai.run(WHISPER, {
+    audio: audioBase64(bytes),
+    task: "transcribe",
+    language: "en",
+  });
   if (result && typeof result === "object" && "text" in result && typeof result.text === "string") {
     return result.text.trim();
   }
@@ -149,7 +136,9 @@ export function scoringMessages(
       content: [
         "You are a sales coach for LoyaltyPower7, a GoHighLevel agency that sells websites, funnels, and automations to small businesses.",
         "Score only the trainee. Return one JSON object and no markdown.",
-        "Keys: rapport, discovery, objections, value, closing (integers 0-100), summary (string), strengths (string[]), improvements (string[]), betterLines ({moment, line}[]).",
+        "Rubric: 0-40 missed the point or pitched immediately. 41-60 is unfinished: under 6 trainee turns, no discovery question, no close, or no booked next step. Do not score above 60 in those cases. 61-75 has discovery and a next step but a soft close. 76-90 handled the objection, tied value to their words, and booked a time. 91-100 is rare and only for a complete booked call.",
+        "Keys: rapport, discovery, objections, value, closing (integers 0-100), summary (string), strengths (string[]), improvements (string[]), betterLines ({moment, line}[]), evidence (string[]).",
+        "evidence must be 1 to 3 short quotes copied from the trainee lines, not paraphrased.",
         "betterLines should offer a spoken line they could have used. Be specific to this transcript.",
         `Prospect: ${scenario.persona.name} at ${scenario.persona.business}.`,
         `Trainee goals: ${scenario.goals.join(" ")}`,
