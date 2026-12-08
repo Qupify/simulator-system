@@ -59,6 +59,14 @@ export function TeamPage() {
                   <dt>Call avg</dt>
                   <dd>{person.simulationAverage === null ? "—" : person.simulationAverage}</dd>
                 </div>
+                <div>
+                  <dt>Missions</dt>
+                  <dd>{person.missionsCompleted}</dd>
+                </div>
+                <div>
+                  <dt>Mission avg</dt>
+                  <dd>{person.missionAverage === null ? "—" : person.missionAverage}</dd>
+                </div>
               </dl>
             </Link>
           );
@@ -109,6 +117,25 @@ export function TraineePage() {
               </li>
             ))}
           </ul>
+      </section>
+      <section>
+        <h2>Sandbox missions</h2>
+        {data.missions.length === 0 ? (
+          <p className="quiet">No missions finished yet.</p>
+        ) : (
+          <ul className="plain-list">
+            {data.missions.map((mission) => (
+              <li key={mission.id}>
+                <span>
+                  <strong>{mission.title}</strong>
+                  <small>
+                    {formatWhen(mission.completedAt)} · {mission.score} · {mission.hints} hints · {mission.mistakes} early checks
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section>
         <h2>Calls over time</h2>

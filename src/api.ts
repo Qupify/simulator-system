@@ -82,6 +82,7 @@ export type ModuleDetail = {
     quiz: { id: string; prompt: string; choices: string[] }[];
     quizBest: { score: number; total: number } | null;
     quizAttempts: number;
+    practiceMissions: { id: string; title: string; area: string; areaLabel: string; summary: string }[];
   };
 };
 
@@ -98,6 +99,7 @@ export type LessonDetail = {
   };
   next: { id: string; title: string } | null;
   quizId: string | null;
+  missions: { id: string; title: string; area: string; areaLabel: string }[];
 };
 
 export type QuizResult = {
@@ -175,6 +177,8 @@ export type TeamResponse = {
     quizAverage: number | null;
     simulationsCompleted: number;
     simulationAverage: number | null;
+    missionsCompleted: number;
+    missionAverage: number | null;
   }[];
 };
 
@@ -203,6 +207,16 @@ export type TraineeDetail = {
     overall: number | null;
     source: string | null;
     startedAt: string;
+  }[];
+  missions: {
+    id: string;
+    missionId: string;
+    title: string;
+    score: number;
+    seconds: number;
+    hints: number;
+    mistakes: number;
+    completedAt: string;
   }[];
 };
 

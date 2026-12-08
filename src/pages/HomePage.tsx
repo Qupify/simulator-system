@@ -77,6 +77,11 @@ export function HomePage() {
           <small>The library is still there when you want a refresher.</small>
         </Link>
       ) : null}
+      <Link className="continue" to="/sandbox">
+        <span>Practice workspace</span>
+        <strong>Use Harbor Studio</strong>
+        <small>Guided missions for the inbox, pipeline, workflows, and the rest of the account.</small>
+      </Link>
 
       <section>
         <div className="section-head">

@@ -32,9 +32,7 @@
     {
       "binding": "DB",
       "database_name": "sales-simulator",
-      // Local dev works with this placeholder. Replace it with the id from
-      // `npm run db:create` before `db:migrate:remote` or `npm run deploy`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "09c381bd-0d74-4631-9589-5db86e38ce6f",
       "migrations_dir": "migrations"
     }
   ],

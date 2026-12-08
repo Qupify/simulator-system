@@ -6,6 +6,7 @@ const links = [
   { to: "/", label: "Floor", end: true },
   { to: "/learn", label: "Learn", end: false },
   { to: "/practice", label: "Practice", end: false },
+  { to: "/sandbox", label: "Sandbox", end: false },
   { to: "/team", label: "Team", end: false },
 ];
 

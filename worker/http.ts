@@ -15,9 +15,9 @@ export function dbFailure(error: unknown): never {
   throw error instanceof Error ? error : new Error(message);
 }
 
-export async function readObject(request: Request): Promise<Record<string, unknown>> {
+export async function readObject(request: Request, max = 20_000): Promise<Record<string, unknown>> {
   const text = await request.text();
-  if (text.length > 20_000) throw new HttpError(413, "That request is too large.");
+  if (text.length > max) throw new HttpError(413, "That request is too large.");
   if (!text.trim()) return {};
   let value: unknown;
   try {
