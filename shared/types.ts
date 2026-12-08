@@ -130,5 +130,6 @@ export type Scorecard = {
   strengths: string[];
   improvements: string[];
   betterLines: BetterLine[];
+  evidence?: string[];
   source: "ai" | "rules";
 };

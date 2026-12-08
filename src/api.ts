@@ -147,6 +147,7 @@ export type Scorecard = {
   strengths: string[];
   improvements: string[];
   betterLines: { moment: string; line: string }[];
+  evidence?: string[];
   source: "ai" | "rules";
 };
 

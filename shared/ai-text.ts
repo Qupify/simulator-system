@@ -94,6 +94,7 @@ export function scorecardFromModel(text: string, suggested: BetterLine[]): Score
   const summary = typeof record.summary === "string" ? record.summary.trim() : "";
   if (!summary) return null;
   const betterLines = asLines(record.betterLines).slice(0, 3);
+  const evidence = asStrings(record.evidence).slice(0, 3);
   return {
     rapport,
     discovery,
@@ -105,6 +106,7 @@ export function scorecardFromModel(text: string, suggested: BetterLine[]): Score
     strengths: asStrings(record.strengths).slice(0, 4),
     improvements: asStrings(record.improvements).slice(0, 4),
     betterLines: betterLines.length > 0 ? betterLines : suggested.slice(0, 3),
+    evidence,
     source: "ai",
   };
 }

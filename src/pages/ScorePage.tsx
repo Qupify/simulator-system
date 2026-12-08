@@ -76,6 +76,16 @@ export function ScorePage() {
           </ul>
         </section>
       </div>
+      {card.evidence && card.evidence.length > 0 ? (
+        <section>
+          <h2>From the call</h2>
+          <ul>
+            {card.evidence.map((quote) => (
+              <li key={quote}>{quote}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section>
         <h2>Lines to try</h2>
         <div className="lines">

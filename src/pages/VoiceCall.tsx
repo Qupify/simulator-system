@@ -45,7 +45,7 @@ export function VoiceCall({
   const phaseRef = useRef<Phase>("ready");
   const mutedRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const queueRef = useRef<string[]>([]);
+  const queueRef = useRef<{ text: string; audio: HTMLAudioElement }[]>([]);
   const playingRef = useRef(false);
   const stopSpeakRef = useRef(false);
   const startedRef = useRef(0);
@@ -88,8 +88,12 @@ export function VoiceCall({
 
   function stopProspect() {
     stopSpeakRef.current = true;
-    queueRef.current = [];
     audioRef.current?.pause();
+    for (const clip of queueRef.current) {
+      clip.audio.pause();
+      clip.audio.src = "";
+    }
+    queueRef.current = [];
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     playingRef.current = false;
   }
@@ -190,7 +194,7 @@ export function VoiceCall({
             simulation?: Simulation;
           };
           if (event.type === "sentence" && event.text && !stopSpeakRef.current) {
-            queueRef.current.push(event.text);
+            queueRef.current.push(preloadClip(event.text));
             void drainQueue();
           }
           if (event.type === "notice" && event.text) setNotice(event.text);
@@ -210,10 +214,43 @@ export function VoiceCall({
     }
   }
 
+  function preloadClip(text: string): { text: string; audio: HTMLAudioElement } {
+    const audio = new Audio(`/api/voice/speak?text=${encodeURIComponent(text)}`);
+    audio.preload = "auto";
+    return { text, audio };
+  }
+
+  function playClip(clip: { text: string; audio: HTMLAudioElement }): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const audio = clip.audio;
+      audioRef.current = audio;
+      audio.onended = () => resolve();
+      audio.onpause = () => {
+        if (stopSpeakRef.current) resolve();
+      };
+      audio.onerror = () => reject(new Error("tts"));
+      void audio.play().catch(() => reject(new Error("tts")));
+    });
+  }
+
+  function speakInBrowser(text: string): Promise<void> {
+    return new Promise((resolve) => {
+      if (!("speechSynthesis" in window) || stopSpeakRef.current) {
+        resolve();
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 1.02;
+      utterance.onend = () => resolve();
+      utterance.onerror = () => resolve();
+      window.speechSynthesis.speak(utterance);
+    });
+  }
+
   async function drainQueue() {
-    if (playingRef.current) return;
+    if (playingRef.current || stopSpeakRef.current) return;
     const next = queueRef.current.shift();
-    if (!next || stopSpeakRef.current) {
+    if (!next) {
       if (phaseRef.current === "prospect") {
         setPhase("listening");
         phaseRef.current = "listening";
@@ -224,7 +261,9 @@ export function VoiceCall({
     setPhase("prospect");
     phaseRef.current = "prospect";
     try {
-      await playLine(next);
+      await playClip(next);
+    } catch {
+      await speakInBrowser(next.text);
     } finally {
       playingRef.current = false;
       if (!stopSpeakRef.current) void drainQueue();
@@ -232,46 +271,6 @@ export function VoiceCall({
         setPhase("listening");
         phaseRef.current = "listening";
       }
-    }
-  }
-
-  async function playLine(text: string) {
-    try {
-      const response = await fetch("/api/voice/speak", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      if (!response.ok) throw new Error("tts");
-      const buffer = await response.arrayBuffer();
-      if (stopSpeakRef.current) return;
-      const url = URL.createObjectURL(new Blob([buffer], { type: response.headers.get("content-type") || "audio/mpeg" }));
-      await new Promise<void>((resolve) => {
-        const audio = new Audio(url);
-        audioRef.current = audio;
-        audio.onended = () => {
-          URL.revokeObjectURL(url);
-          resolve();
-        };
-        audio.onerror = () => {
-          URL.revokeObjectURL(url);
-          resolve();
-        };
-        void audio.play().catch(() => resolve());
-      });
-    } catch {
-      await new Promise<void>((resolve) => {
-        if (!("speechSynthesis" in window) || stopSpeakRef.current) {
-          resolve();
-          return;
-        }
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.rate = 1.02;
-        utterance.onend = () => resolve();
-        utterance.onerror = () => resolve();
-        window.speechSynthesis.speak(utterance);
-      });
     }
   }
 
@@ -387,7 +386,9 @@ export function VoiceCall({
             <span className="avatar" aria-hidden="true">
               {message.role === "prospect" ? initials(prospect.name) : "You"}
             </span>
-            <p>{message.content}</p>
+            <div>
+              <p>{message.content}</p>
+            </div>
           </article>
         ))}
         {partial ? <p className="quiet">{partial}</p> : null}
