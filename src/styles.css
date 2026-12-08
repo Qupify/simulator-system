@@ -283,6 +283,11 @@ button, input, textarea { font: inherit; color: inherit; }
 .brief { grid-template-columns: 1.1fr 0.9fr; }
 .brief > div { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; }
 .call { display: grid; gap: 0.8rem; }
+.call-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.phone { display: grid; gap: 0.8rem; justify-items: center; padding: 0.5rem 0 1rem; }
+.phone-timer { margin: 0; font-variant-numeric: tabular-nums; font-size: 2.6rem; letter-spacing: 0.04em; }
+.phone-who { margin: 0; font-size: 1.15rem; }
+.phone .transcript { width: min(100%, 40rem); }
 .call-head, .score-head, .person-top { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
 .call-head h1, .score-head h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
 .call-meta { display: flex; gap: 0.4rem; flex-wrap: wrap; }

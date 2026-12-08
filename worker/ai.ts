@@ -1,4 +1,7 @@
-import type { BetterLine, Scenario, Scorecard } from "../shared/types.ts";
+import { extractAiText } from "../shared/ai-text.ts";
+import type { Scenario } from "../shared/types.ts";
+
+export { describeAiResult, extractAiText, scorecardFromModel, usableProspectLine } from "../shared/ai-text.ts";
 
 const CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
@@ -7,23 +10,43 @@ type ChatMessage = {
   content: string;
 };
 
-export function usableProspectLine(text: string): string | null {
-  const line = text
-    .trim()
-    .replace(/^["“]+|["”]+$/g, "")
-    .trim();
-  if (!line || line.length > 800) return null;
-  if (/as an ai|language model|system prompt|i can't role-play|i cannot role-play/i.test(line)) {
-    return null;
-  }
-  return line;
+function asStream(result: unknown): ReadableStream<Uint8Array | string> | null {
+  if (typeof ReadableStream !== "undefined" && result instanceof ReadableStream) return result;
+  if (typeof Response !== "undefined" && result instanceof Response && result.body) return result.body;
+  return null;
 }
 
-export function extractAiText(result: unknown): string {
-  if (typeof result === "string") return result;
-  if (!result || typeof result !== "object") return "";
-  if ("response" in result && typeof result.response === "string") return result.response;
-  return "";
+export async function readChatDeltas(result: unknown, onDelta: (delta: string) => void): Promise<string> {
+  const stream = asStream(result);
+  if (!stream) return extractAiText(result);
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let full = "";
+  while (true) {
+    const step = await reader.read();
+    if (step.done) break;
+    pending += typeof step.value === "string" ? step.value : decoder.decode(step.value, { stream: true });
+    const lines = pending.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) continue;
+      const payload = trimmed.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const json = JSON.parse(payload) as { response?: unknown };
+        const piece = typeof json.response === "string" ? json.response : "";
+        if (!piece) continue;
+        const delta = piece.startsWith(full) ? piece.slice(full.length) : piece;
+        full += delta;
+        if (delta) onDelta(delta);
+      } catch {
+        // Ignore a partial SSE line that was not JSON.
+      }
+    }
+  }
+  return full || extractAiText(result);
 }
 
 export async function runModel(ai: Ai, messages: ChatMessage[], maxTokens: number): Promise<string> {
@@ -60,72 +83,51 @@ export function prospectMessages(
   ];
 }
 
-function asScore(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return Math.max(0, Math.min(100, Math.round(value)));
-}
+const WHISPER = "@cf/openai/whisper-tiny-en";
+const AURA = "@cf/deepgram/aura-2-en";
+const MELO = "@cf/myshell-ai/melotts";
 
-function asStrings(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim());
-}
-
-function asLines(value: unknown): BetterLine[] {
-  if (!Array.isArray(value)) return [];
-  const lines: BetterLine[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== "object") continue;
-    if (!("moment" in item) || !("line" in item)) continue;
-    if (typeof item.moment !== "string" || typeof item.line !== "string") continue;
-    if (!item.moment.trim() || !item.line.trim()) continue;
-    lines.push({ moment: item.moment.trim(), line: item.line.trim() });
+function decodeAudio(result: unknown): Uint8Array | null {
+  if (result instanceof Uint8Array) return result;
+  if (result instanceof ArrayBuffer) return new Uint8Array(result);
+  if (typeof result === "string" && result.length > 16) {
+    try {
+      const binary = atob(result);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      return bytes;
+    } catch {
+      return null;
+    }
   }
-  return lines;
+  if (result && typeof result === "object" && "audio" in result) {
+    return decodeAudio((result as { audio: unknown }).audio);
+  }
+  return null;
 }
 
-export function scorecardFromModel(text: string, suggested: BetterLine[]): Scorecard | null {
-  const cleaned = text.replace(/```json/gi, "").replace(/```/g, "").trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  let parsed: unknown;
+/** Aura 2 is the conversational voice. MeloTTS is the backup if Aura is unavailable. */
+export async function speakProspect(ai: Ai, text: string): Promise<{ bytes: Uint8Array; contentType: string }> {
+  const line = text.trim().slice(0, 500);
   try {
-    parsed = JSON.parse(cleaned.slice(start, end + 1));
-  } catch {
-    return null;
+    const aura = await ai.run(AURA, { text: line, speaker: "asteria", encoding: "mp3" });
+    const bytes = decodeAudio(aura);
+    if (bytes && bytes.byteLength > 32) return { bytes, contentType: "audio/mpeg" };
+  } catch (error) {
+    console.error(JSON.stringify({ message: "aura_tts_failed", error: error instanceof Error ? error.message : String(error) }));
   }
-  if (!parsed || typeof parsed !== "object") return null;
-  const record = parsed as Record<string, unknown>;
-  const rapport = asScore(record.rapport);
-  const discovery = asScore(record.discovery);
-  const objections = asScore(record.objections);
-  const value = asScore(record.value);
-  const closing = asScore(record.closing);
-  if (
-    rapport === null ||
-    discovery === null ||
-    objections === null ||
-    value === null ||
-    closing === null
-  ) {
-    return null;
+  const melo = await ai.run(MELO, { prompt: line, lang: "en" });
+  const bytes = decodeAudio(melo);
+  if (!bytes || bytes.byteLength < 32) throw new Error("prospect_voice_empty");
+  return { bytes, contentType: "audio/wav" };
+}
+
+export async function transcribeAudio(ai: Ai, bytes: Uint8Array): Promise<string> {
+  const result = await ai.run(WHISPER, { audio: Array.from(bytes) });
+  if (result && typeof result === "object" && "text" in result && typeof result.text === "string") {
+    return result.text.trim();
   }
-  const summary = typeof record.summary === "string" ? record.summary.trim() : "";
-  if (!summary) return null;
-  const betterLines = asLines(record.betterLines).slice(0, 3);
-  return {
-    rapport,
-    discovery,
-    objections,
-    value,
-    closing,
-    overall: Math.round((rapport + discovery + objections + value + closing) / 5),
-    summary,
-    strengths: asStrings(record.strengths).slice(0, 4),
-    improvements: asStrings(record.improvements).slice(0, 4),
-    betterLines: betterLines.length > 0 ? betterLines : suggested.slice(0, 3),
-    source: "ai",
-  };
+  return "";
 }
 
 export function scoringMessages(

@@ -9,12 +9,18 @@ import { advanceScript } from "../shared/script.ts";
 import { scoreTranscript } from "../shared/scoring.ts";
 import type { PublicScenario, Scorecard } from "../shared/types.ts";
 import {
+  describeAiResult,
+  extractAiText,
   prospectMessages,
+  readChatDeltas,
   runModel,
   scorecardFromModel,
   scoringMessages,
+  speakProspect,
+  transcribeAudio,
   usableProspectLine,
 } from "./ai.ts";
+import { takeSentences } from "../shared/voice.ts";
 import { HttpError, cleanName, dbFailure, readObject } from "./http.ts";
 import { liveMissionsForModule } from "../shared/live/missions.ts";
 import { getMission } from "../shared/sandbox/missions.ts";
@@ -421,6 +427,99 @@ app.get("/api/simulations/:id", async (c) => {
   }
 });
 
+async function streamCallTurn(
+  env: Env,
+  simulation: SimRecord,
+  scenario: NonNullable<ReturnType<typeof getScenario>>,
+  history: MessageRow[],
+  text: string,
+  scripted: { say: string; next: string },
+  aiAvailable: boolean,
+): Promise<Response> {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    async start(controller) {
+      const send = (event: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      let reply = scripted.say;
+      let source: "ai" | "script" = "script";
+      let nextNode = scripted.next;
+      let aiFallback: string | null = null;
+      try {
+        if (aiAvailable && env.AI) {
+          const messages = prospectMessages(scenario, history.map(toTurn), text);
+          messages.splice(1, 0, {
+            role: "system",
+            content: "Reply in one or two short spoken sentences. No lists and no stage directions.",
+          });
+          const raw = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+            messages,
+            max_tokens: 160,
+            temperature: 0.7,
+            stream: true,
+          });
+          let pending = "";
+          const full = await readChatDeltas(raw, (delta) => {
+            pending += delta;
+            const split = takeSentences(pending);
+            pending = split.rest;
+            for (const sentence of split.ready) send({ type: "sentence", text: sentence });
+          });
+          if (pending.trim()) send({ type: "sentence", text: pending.trim() });
+          const usable = usableProspectLine(full);
+          if (!usable) throw new Error("empty_or_broken_prospect_line");
+          reply = usable;
+          source = "ai";
+          nextNode = simulation.node_id;
+        } else {
+          send({ type: "sentence", text: reply });
+        }
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            message: "workers_ai_unavailable",
+            simulationId: simulation.id,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        reply = scripted.say;
+        source = "script";
+        nextNode = scripted.next;
+        aiFallback = "The coaching model didn't answer, so this line is the practice script.";
+        send({ type: "sentence", text: reply });
+        send({ type: "notice", text: aiFallback });
+      }
+      try {
+        const now = new Date().toISOString();
+        const seq = (history.at(-1)?.seq ?? 0) + 1;
+        await env.DB.batch([
+          env.DB.prepare(
+            "INSERT INTO simulation_messages (id, simulation_id, seq, role, content, source, created_at) VALUES (?, ?, ?, 'trainee', ?, 'trainee', ?)",
+          ).bind(crypto.randomUUID(), simulation.id, seq, text, now),
+          env.DB.prepare(
+            "INSERT INTO simulation_messages (id, simulation_id, seq, role, content, source, created_at) VALUES (?, ?, ?, 'prospect', ?, ?, ?)",
+          ).bind(crypto.randomUUID(), simulation.id, seq + 1, reply, source, now),
+          env.DB.prepare(
+            `UPDATE simulations
+             SET node_id = ?,
+                 ai_replies = ai_replies + ?,
+                 script_replies = script_replies + ?
+             WHERE id = ?`,
+          ).bind(nextNode, source === "ai" ? 1 : 0, source === "script" ? 1 : 0, simulation.id),
+        ]);
+        send({ type: "done", aiFallback, simulation: await presentSimulation(env.DB, simulation.id) });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Could not save the turn.";
+        send({ type: "error", error: message });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(body, {
+    headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
+  });
+}
+
 app.post("/api/simulations/:id/messages", async (c) => {
   try {
     const trainee = c.get("trainee");
@@ -441,6 +540,10 @@ app.post("/api/simulations/:id/messages", async (c) => {
     let nextNode = scripted.next;
     const aiAvailable = Boolean(c.env.AI) && simulation.script_replies === 0;
 
+    let aiFallback: string | null = null;
+    if (body.stream === true) {
+      return streamCallTurn(c.env, simulation, scenario, history, text, scripted, aiAvailable);
+    }
     if (aiAvailable) {
       try {
         const generated = await runModel(
@@ -464,6 +567,7 @@ app.post("/api/simulations/:id/messages", async (c) => {
         reply = scripted.say;
         source = "script";
         nextNode = scripted.next;
+        aiFallback = "The coaching model didn't answer, so this line is the practice script.";
       }
     }
 
@@ -487,8 +591,41 @@ app.post("/api/simulations/:id/messages", async (c) => {
 
     return c.json({
       reply: { content: reply, source },
+      aiFallback,
       simulation: await presentSimulation(c.env.DB, simulation.id),
     });
+  } catch (error) {
+    dbFailure(error);
+  }
+});
+
+app.post("/api/voice/speak", async (c) => {
+  try {
+    const body = await readObject(c.req.raw);
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (!text) throw new HttpError(400, "Nothing to say.");
+    if (!c.env.AI) throw new HttpError(503, "Prospect voice is off in this environment.");
+    const spoken = await speakProspect(c.env.AI, text);
+    return new Response(spoken.bytes, {
+      headers: { "content-type": spoken.contentType, "cache-control": "no-store" },
+    });
+  } catch (error) {
+    dbFailure(error);
+  }
+});
+
+app.post("/api/simulations/:id/transcribe", async (c) => {
+  try {
+    const trainee = c.get("trainee");
+    const simulation = await ownedSimulation(c.env.DB, c.req.param("id"), trainee.id);
+    if (simulation.status !== "active") throw new HttpError(409, "This call is already scored.");
+    if (!c.env.AI) throw new HttpError(503, "Voice transcription is off in this environment. Type your line.");
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (bytes.byteLength < 400) throw new HttpError(400, "No speech was heard. Try again or type your line.");
+    if (bytes.byteLength > 1_500_000) throw new HttpError(400, "That turn was too long. Say it in a shorter clip or type it.");
+    const text = await transcribeAudio(c.env.AI, bytes);
+    if (!text) throw new HttpError(422, "No speech was heard. Try again or type your line.");
+    return c.json({ text });
   } catch (error) {
     dbFailure(error);
   }
@@ -522,9 +659,24 @@ app.post("/api/simulations/:id/complete", async (c) => {
     if (simulation.ai_replies > 0 && c.env.AI) {
       try {
         const prospectLines = history.filter((row) => row.role === "prospect").map((row) => row.content);
-        const generated = await runModel(c.env.AI, scoringMessages(scenario, traineeLines, prospectLines), 700);
+        const raw = await c.env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+          messages: scoringMessages(scenario, traineeLines, prospectLines),
+          max_tokens: 700,
+          temperature: 0.2,
+        });
+        const generated = extractAiText(raw);
         const parsed = scorecardFromModel(generated, scenario.suggestedLines);
         if (parsed) scorecard = parsed;
+        else {
+          console.error(
+            JSON.stringify({
+              message: "scorecard_parse_failed",
+              simulationId: simulation.id,
+              shape: describeAiResult(raw),
+              preview: generated.slice(0, 400),
+            }),
+          );
+        }
       } catch (error) {
         console.error(
           JSON.stringify({
