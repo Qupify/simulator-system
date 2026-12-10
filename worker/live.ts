@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import { isMarker, makeMarker } from "../shared/live/marker.ts";
+import { guideImages } from "../shared/live/guideImages.ts";
 import { getLiveMission, liveMissions } from "../shared/live/missions.ts";
 import type { LiveMission } from "../shared/live/types.ts";
 import { allPassed, liveScore, verifyLiveMission } from "../shared/live/verify.ts";
@@ -31,6 +32,7 @@ function publicMission(mission: (typeof liveMissions)[number], location: string)
     steps: mission.steps,
     warning: mission.warning,
     checklist: mission.checklist,
+    images: guideImages[mission.id] ?? [],
     url: base,
   };
 }
