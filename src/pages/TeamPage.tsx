@@ -20,11 +20,10 @@ export function TeamPage() {
       <header className="hero">
         <p className="eyebrow">Team</p>
         <h1>Who is putting the work in.</h1>
-        <p className="lede">Lesson progress, quiz average, and call scores. Same name, same profile.</p>
+        <p className="lede">Role-play scores and Live GHL. Same name, same profile.</p>
       </header>
       <div className="people">
         {data.trainees.map((person) => {
-          const lessonPct = data.lessonsTotal ? Math.round((100 * person.lessonsDone) / data.lessonsTotal) : 0;
           const mine = person.id === auth.trainee.id;
           return (
             <Link key={person.id} to={`/team/${person.id}`} className="person">
@@ -35,22 +34,7 @@ export function TeamPage() {
                 </strong>
                 <small>Last on {formatWhen(person.lastSeenAt)}</small>
               </div>
-              <div className="meter">
-                <div className="meter-label">
-                  <span>Lessons</span>
-                  <strong>
-                    {person.lessonsDone}/{data.lessonsTotal}
-                  </strong>
-                </div>
-                <div className="meter-track" aria-hidden="true">
-                  <span className="meter-fill good" style={{ width: `${lessonPct}%` }} />
-                </div>
-              </div>
               <dl>
-                <div>
-                  <dt>Quiz</dt>
-                  <dd>{person.quizAverage === null ? "—" : `${person.quizAverage}%`}</dd>
-                </div>
                 <div>
                   <dt>Calls</dt>
                   <dd>{person.simulationsCompleted}</dd>
@@ -60,17 +44,10 @@ export function TeamPage() {
                   <dd>{person.simulationAverage === null ? "—" : person.simulationAverage}</dd>
                 </div>
                 <div>
-                  <dt>Missions</dt>
-                  <dd>{person.missionsCompleted}</dd>
-                </div>
-                <div>
-                  <dt>Mission avg</dt>
-                  <dd>{person.missionAverage === null ? "—" : person.missionAverage}</dd>
+                  <dt>Live GHL</dt>
+                  <dd>{person.livePassed}{person.liveAverage === null ? "" : ` · ${person.liveAverage}`}</dd>
                 </div>
               </dl>
-              <p className="quiet">
-                Live GHL {person.livePassed} passed{person.liveAverage === null ? "" : ` · avg ${person.liveAverage}`}
-              </p>
             </Link>
           );
         })}
@@ -100,46 +77,10 @@ export function TraineePage() {
       <header className="hero">
         <h1>{data.trainee.name}</h1>
         <p className="lede">
-          {data.lessonsDone}/{data.lessonsTotal} lessons · {data.simulations.length} scored calls · on the floor since{" "}
-          {formatWhen(data.trainee.createdAt)}
+          {data.simulations.length} scored calls · on the floor since {formatWhen(data.trainee.createdAt)}
         </p>
       </header>
       {scores.length > 0 ? <Trend scores={scores} /> : <p className="quiet">No scored calls yet.</p>}
-      <section>
-        <h2>Modules</h2>
-          <ul className="plain-list">
-            {data.modules.map((module) => (
-              <li key={module.id}>
-                <Link to={`/learn/${module.id}`}>
-                  <strong>{module.title}</strong>
-                  <small>
-                    {module.lessonsDone}/{module.lessonCount} lessons
-                    {module.quizBest !== null ? ` · quiz ${module.quizBest}%` : ""}
-                  </small>
-                </Link>
-              </li>
-            ))}
-          </ul>
-      </section>
-      <section>
-        <h2>Sandbox missions</h2>
-        {data.missions.length === 0 ? (
-          <p className="quiet">No missions finished yet.</p>
-        ) : (
-          <ul className="plain-list">
-            {data.missions.map((mission) => (
-              <li key={mission.id}>
-                <span>
-                  <strong>{mission.title}</strong>
-                  <small>
-                    {formatWhen(mission.completedAt)} · {mission.score} · {mission.hints} hints · {mission.mistakes} early checks
-                  </small>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
       <section>
         <h2>Live GHL</h2>
         {data.liveMissions.length === 0 ? (

@@ -3,10 +3,7 @@ import type { Trainee } from "./api.ts";
 import { initials } from "./api.ts";
 
 const links = [
-  { to: "/", label: "Floor", end: true },
-  { to: "/learn", label: "Learn", end: false },
-  { to: "/practice", label: "Practice", end: false },
-  { to: "/sandbox", label: "Sandbox", end: false },
+  { to: "/practice", label: "Role-play", end: false },
   { to: "/live", label: "Live GHL", end: false },
   { to: "/progress", label: "Progress", end: false },
   { to: "/team", label: "Team", end: false },

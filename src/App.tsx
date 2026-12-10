@@ -1,8 +1,6 @@
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth.tsx";
 import { JoinPage } from "./pages/JoinPage.tsx";
-import { HomePage } from "./pages/HomePage.tsx";
-import { LessonPage, ModulePage, TutorialsPage } from "./pages/LearnPages.tsx";
 import { BriefingPage, PracticePage } from "./pages/PracticePages.tsx";
 import { CallPage } from "./pages/CallPage.tsx";
 import { ScorePage } from "./pages/ScorePage.tsx";
@@ -10,7 +8,6 @@ import { Shell } from "./shell.tsx";
 import { ManagerPage, ManagerTraineePage } from "./pages/ManagerPage.tsx";
 import { LiveHome, LiveMissionPage } from "./pages/LivePage.tsx";
 import { ProgressPage } from "./pages/ProgressPage.tsx";
-import { SandboxHome, SandboxWorkspace } from "./pages/SandboxPage.tsx";
 import { TeamPage, TraineePage } from "./pages/TeamPage.tsx";
 
 function Floor() {
@@ -43,24 +40,24 @@ export function App() {
     <Routes>
       <Route path="/join" element={<JoinPage />} />
       <Route element={<Floor />}>
-        <Route index element={<HomePage />} />
-        <Route path="learn" element={<TutorialsPage />} />
-        <Route path="learn/:moduleId" element={<ModulePage />} />
-        <Route path="learn/:moduleId/lessons/:lessonId" element={<LessonPage />} />
+        <Route index element={<Navigate to="/practice" replace />} />
+        <Route path="floor" element={<Navigate to="/practice" replace />} />
+        <Route path="learn" element={<Navigate to="/practice" replace />} />
+        <Route path="learn/*" element={<Navigate to="/practice" replace />} />
+        <Route path="sandbox" element={<Navigate to="/practice" replace />} />
+        <Route path="sandbox/*" element={<Navigate to="/practice" replace />} />
         <Route path="practice" element={<PracticePage />} />
         <Route path="practice/:scenarioId" element={<BriefingPage />} />
         <Route path="calls/:simulationId" element={<CallPage />} />
         <Route path="calls/:simulationId/score" element={<ScorePage />} />
         <Route path="live" element={<LiveHome />} />
         <Route path="live/:missionId" element={<LiveMissionPage />} />
-        <Route path="sandbox" element={<SandboxHome />} />
-        <Route path="sandbox/:area" element={<SandboxWorkspace />} />
         <Route path="progress" element={<ProgressPage />} />
         <Route path="manage" element={<ManagerPage />} />
         <Route path="manage/:traineeId" element={<ManagerTraineePage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="team/:traineeId" element={<TraineePage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/practice" replace />} />
       </Route>
     </Routes>
   );

@@ -184,21 +184,6 @@ export function ManagerTraineePage() {
         <p className="quiet">Last active {data.trainee.lastSeenAt ? formatWhen(data.trainee.lastSeenAt) : "—"}</p>
       </header>
       <section>
-        <h2>Modules</h2>
-        <ul className="plain-list">
-          {data.modules.map((module) => (
-            <li key={module.id}>
-              <span>
-                <strong>{module.title}</strong>
-                <small>
-                  {module.status} · {module.lessonsDone}/{module.lessonCount} lessons · quiz {module.quizBest === null ? "—" : `${module.quizBest}%`}
-                </small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section>
         <h2>Call transcripts</h2>
         {data.calls.length === 0 ? <p className="quiet">No calls saved.</p> : null}
         {data.calls.map((call) => (
