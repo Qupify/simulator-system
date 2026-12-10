@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { api, formatWhen } from "../api.ts";
 import { ErrorNote, Loading } from "../ui.tsx";
 
@@ -68,22 +67,6 @@ export function ProgressPage() {
             <small className="quiet">{area.percent}%</small>
           </article>
         ))}
-      </section>
-      <section>
-        <h2>Tutorial modules</h2>
-        <ul className="plain-list">
-          {report.modules.map((module) => (
-            <li key={module.id}>
-              <Link to={`/learn/${module.id}`}>
-                <strong>{module.title}</strong>
-                <small>
-                  <StatusPill status={module.status} /> · {module.lessonsDone}/{module.lessonCount} lessons · quiz{" "}
-                  {module.quizBest === null ? "not taken" : `${module.quizBest}%`}
-                </small>
-              </Link>
-            </li>
-          ))}
-        </ul>
       </section>
       {report.areas.map((area) => (
         <section key={area.id}>

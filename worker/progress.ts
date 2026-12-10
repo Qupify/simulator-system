@@ -3,17 +3,13 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { managerCodeMatches } from "../shared/access.ts";
 import { liveMissions } from "../shared/live/missions.ts";
 import { canAccessLiveArea, parseRole, roleLabel, type TraineeRole } from "../shared/roles.ts";
-import { modules } from "../shared/modules/index.ts";
 import {
   FINISHED_DEFINITION,
   itemStatus,
-  moduleStatus,
-  quizStatus,
   summarize,
   toCsv,
   type ItemStatus,
 } from "../shared/progress/rules.ts";
-import { missions as sandboxMissions } from "../shared/sandbox/missions.ts";
 import { scenarios } from "../shared/scenarios/index.ts";
 import { HttpError, dbFailure, readObject } from "./http.ts";
 
@@ -72,67 +68,12 @@ export async function buildReport(
   db: D1Database,
   trainee: { id: string; name: string; lastSeenAt: string; role: TraineeRole },
 ): Promise<Report> {
-  const [lessons, visits, quizzes, sims, sandboxDone, sandboxRuns, liveRows] = await Promise.all([
-    db.prepare("SELECT lesson_id, completed_at FROM lesson_progress WHERE trainee_id = ?").bind(trainee.id).all<{ lesson_id: string; completed_at: string }>(),
-    db.prepare("SELECT lesson_id, first_opened_at, last_opened_at FROM lesson_visits WHERE trainee_id = ?").bind(trainee.id).all<{ lesson_id: string; first_opened_at: string; last_opened_at: string }>(),
-    db.prepare("SELECT module_id, score, total, created_at FROM quiz_attempts WHERE trainee_id = ?").bind(trainee.id).all<{ module_id: string; score: number; total: number; created_at: string }>(),
+  const [sims, liveRows] = await Promise.all([
     db.prepare("SELECT id, scenario_id, status, score_overall, started_at, ended_at FROM simulations WHERE trainee_id = ?").bind(trainee.id).all<{ id: string; scenario_id: string; status: string; score_overall: number | null; started_at: string; ended_at: string | null }>(),
-    db.prepare("SELECT mission_id, score, seconds, hints, mistakes, completed_at FROM mission_attempts WHERE trainee_id = ?").bind(trainee.id).all<{ mission_id: string; score: number; seconds: number; hints: number; mistakes: number; completed_at: string }>(),
-    db.prepare("SELECT mission_id, status, started_at, updated_at, completed_at FROM sandbox_runs WHERE trainee_id = ?").bind(trainee.id).all<{ mission_id: string; status: string; started_at: string; updated_at: string; completed_at: string | null }>(),
     db.prepare("SELECT mission_id, mode, status, score, detail, marker, started_at, completed_at FROM live_mission_attempts WHERE trainee_id = ?").bind(trainee.id).all<{ mission_id: string; mode: string; status: string; score: number | null; detail: string | null; marker: string; started_at: string; completed_at: string | null }>(),
   ]);
 
-  const doneLessons = new Map(lessons.results.map((row) => [row.lesson_id, row.completed_at]));
-  const opened = new Map(visits.results.map((row) => [row.lesson_id, row.last_opened_at]));
   const items: ReportItem[] = [];
-
-  const moduleRows = modules.map((module) => {
-    const lessonStatuses = module.lessons.map((lesson) => {
-      const completedAt = doneLessons.get(lesson.id) ?? null;
-      const openedAt = opened.get(lesson.id) ?? null;
-      const status = itemStatus(Boolean(completedAt), Boolean(openedAt));
-      items.push({
-        area: "tutorials",
-        id: lesson.id,
-        title: lesson.title,
-        kind: "Lesson",
-        status,
-        bestScore: null,
-        attempts: completedAt ? 1 : 0,
-        lastAt: completedAt ?? openedAt,
-        history: completedAt ? [{ at: completedAt, score: null, label: "Lesson completed" }] : [],
-      });
-      return status;
-    });
-    const attempts = quizzes.results.filter((row) => row.module_id === module.id && row.total > 0);
-    const percents = attempts.map((row) => Math.round((100 * row.score) / row.total));
-    const best = maxNumber(percents);
-    const quiz = quizStatus(best);
-    items.push({
-      area: "tutorials",
-      id: `${module.id}-quiz`,
-      title: `${module.title} quiz`,
-      kind: "Quiz",
-      status: quiz,
-      bestScore: best,
-      attempts: attempts.length,
-      lastAt: latest(attempts.map((row) => row.created_at)),
-      history: attempts.map((row) => ({
-        at: row.created_at,
-        score: Math.round((100 * row.score) / row.total),
-        label: `${row.score}/${row.total}`,
-      })),
-    });
-    return {
-      id: module.id,
-      title: module.title,
-      status: moduleStatus(lessonStatuses, quiz),
-      lessonsDone: lessonStatuses.filter((status) => status === "completed").length,
-      lessonCount: module.lessons.length,
-      quizStatus: quiz,
-      quizBest: best,
-    };
-  });
 
   for (const scenario of scenarios) {
     const rows = sims.results.filter((row) => row.scenario_id === scenario.id);
@@ -150,26 +91,6 @@ export async function buildReport(
         at: row.ended_at ?? row.started_at,
         score: row.score_overall,
         label: row.status === "completed" ? "Scored call" : "In progress",
-      })),
-    });
-  }
-
-  for (const mission of sandboxMissions) {
-    const done = sandboxDone.results.filter((row) => row.mission_id === mission.id);
-    const runs = sandboxRuns.results.filter((row) => row.mission_id === mission.id);
-    items.push({
-      area: "sandbox",
-      id: mission.id,
-      title: mission.title,
-      kind: "Harbor Studio",
-      status: itemStatus(done.length > 0, runs.some((row) => row.status === "started")),
-      bestScore: maxNumber(done.map((row) => row.score)),
-      attempts: done.length + runs.filter((row) => row.status === "started").length,
-      lastAt: latest([...done.map((row) => row.completed_at), ...runs.map((row) => row.updated_at)]),
-      history: done.map((row) => ({
-        at: row.completed_at,
-        score: row.score,
-        label: `${row.hints} hints, ${row.mistakes} early checks, ${row.seconds}s`,
       })),
     });
   }
@@ -194,30 +115,29 @@ export async function buildReport(
     });
   }
 
+  const counted = items.filter((item) => item.area === "calls" || item.area === "live");
   const areaMeta = [
-    { id: "tutorials", label: "Tutorials" },
-    { id: "calls", label: "Call simulator" },
-    { id: "sandbox", label: "Harbor Studio" },
+    { id: "calls", label: "Role-play" },
     { id: "live", label: "Live GHL" },
   ] as const;
   const areas: AreaSummary[] = areaMeta.map((area) => {
-    const summary = summarize(items.filter((item) => item.area === area.id).map((item) => item.status));
+    const summary = summarize(counted.filter((item) => item.area === area.id).map((item) => item.status));
     return { id: area.id, label: area.label, done: summary.done, total: summary.total, percent: summary.percent };
   });
 
   return {
     trainee: { ...trainee, roleLabel: roleLabel(trainee.role) },
     definition: FINISHED_DEFINITION,
-    overall: summarize(items.map((item) => item.status)),
+    overall: summarize(counted.map((item) => item.status)),
     areas,
-    modules: moduleRows,
-    items,
+    modules: [],
+    items: counted,
   };
 }
 
 function csvFor(reports: Report[]): string {
   return toCsv([
-    ["Name", "Role", "Last active", "Badge", "Overall percent", "Lessons and quizzes done", "Lessons and quizzes total", "Calls done", "Calls total", "Harbor Studio done", "Harbor Studio total", "Live GHL done", "Live GHL total"],
+    ["Name", "Role", "Last active", "Badge", "Overall percent", "Role-play done", "Role-play total", "Live GHL done", "Live GHL total"],
     ...reports.map((report) => {
       const area = (id: string) => report.areas.find((item) => item.id === id);
       return [
@@ -226,12 +146,8 @@ function csvFor(reports: Report[]): string {
         report.trainee.lastSeenAt,
         report.overall.badge,
         report.overall.percent,
-        area("tutorials")?.done ?? 0,
-        area("tutorials")?.total ?? 0,
         area("calls")?.done ?? 0,
         area("calls")?.total ?? 0,
-        area("sandbox")?.done ?? 0,
-        area("sandbox")?.total ?? 0,
         area("live")?.done ?? 0,
         area("live")?.total ?? 0,
       ];
