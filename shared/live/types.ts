@@ -18,6 +18,14 @@ export type LiveArea =
 
 export type LiveChecklistItem = { id: string; label: string };
 
+export type LiveGuideImage = {
+  url: string;
+  caption: string;
+  /** 1-based step numbers this shot illustrates. Shown under the first of them. */
+  steps: number[];
+  partial?: boolean;
+};
+
 export type LiveMission = {
   id: string;
   area: LiveArea;
@@ -29,6 +37,7 @@ export type LiveMission = {
   steps: string[];
   warning: string;
   checklist: LiveChecklistItem[];
+  images?: LiveGuideImage[];
 };
 
 export type LiveContact = {

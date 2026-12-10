@@ -3,6 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api.ts";
 import { ErrorNote, Loading } from "../ui.tsx";
 
+type GuideImage = { url: string; caption: string; steps: number[]; partial?: boolean };
+
 type LiveMission = {
   id: string;
   area: string;
@@ -12,6 +14,7 @@ type LiveMission = {
   steps: string[];
   warning: string;
   checklist: { id: string; label: string }[];
+  images?: GuideImage[];
   url: string;
 };
 
@@ -96,6 +99,7 @@ export function LiveMissionPage() {
   const [marker, setMarker] = useState("");
   const [answers, setAnswers] = useState<Record<string, boolean>>({});
   const [result, setResult] = useState<Result | null>(null);
+  const [zoom, setZoom] = useState<GuideImage | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -189,15 +193,36 @@ export function LiveMissionPage() {
         </aside>
       )}
       <ol className="timeline">
-        {mission.steps.map((step, index) => (
-          <li key={step}>
-            <span>{index + 1}</span>
-            <div>
-              <p>{step}</p>
-            </div>
-          </li>
-        ))}
+        {mission.steps.map((step, index) => {
+          const shots = (mission.images ?? []).filter((image) => image.steps[0] === index + 1);
+          return (
+            <li key={step}>
+              <span>{index + 1}</span>
+              <div>
+                <p>{step}</p>
+                {shots.map((image) => (
+                  <figure key={image.url} className="guide-shot">
+                    <button type="button" onClick={() => setZoom(image)}>
+                      <img src={image.url} alt={image.caption} loading="lazy" />
+                    </button>
+                    <figcaption>
+                      {image.caption}
+                      {image.partial ? (
+                        <span className="quiet"> Screenshot shows where to start; the rest of this screen isn't available in LP7 Demo yet.</span>
+                      ) : null}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            </li>
+          );
+        })}
       </ol>
+      {zoom ? (
+        <div className="lightbox" role="dialog" aria-modal="true" aria-label={zoom.caption} onClick={() => setZoom(null)}>
+          <img src={zoom.url} alt={zoom.caption} />
+        </div>
+      ) : null}
       {marker ? (
         <section className="sheet marker-box" data-testid="live-marker">
           <p className="eyebrow">Your marker for this attempt</p>

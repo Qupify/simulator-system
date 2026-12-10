@@ -4,7 +4,7 @@ const noMessage =
   "Do not send an SMS, email, invoice, or review request. The simulator never sends those, and you should not either.";
 
 const callCredit =
-  "Call only a team or internal test number. A real call spends this sub-account's phone credits. Do not call a customer. Do not send SMS, email, or a voicemail drop.";
+  "LP7 Demo has no phone number connected, so the call button opens a Connect a phone number popup. Stop there. Never buy a number. A real call needs a team-owned number added by an admin first, and it spends that number's phone credits. Do not call a customer. Do not send SMS, email, or a voicemail drop.";
 
 export const liveMissions: LiveMission[] = [
   {
@@ -361,15 +361,15 @@ export const liveMissions: LiveMission[] = [
     id: "live-call-placed",
     area: "Calling",
     title: "Log a call on your contact",
-    summary: "Place one test call so a call shows on the conversation for the contact that carries your marker.",
+    summary: "Find the call button on your practice contact. Stop if LP7 Demo asks you to connect a phone number.",
     mode: "api",
     ghlPath: "conversations",
     warning: callCredit,
     steps: [
       "Open the green phone icon, or Call on your practice contact.",
-      "Calling From must be an LP7 Demo number your team owns.",
-      "Dial only a team or internal test number tied to the contact that has your marker.",
-      "Hang up. The check reads a call on that contact's conversation. It does not place the call.",
+      "LP7 Demo shows Connect a phone number because no number is attached. Stop at that popup.",
+      "Do not buy a number. A real call needs a team-owned number added by an admin first.",
+      "Only if that number is already connected, dial a team test number and hang up. The check reads a call on your marked contact. It does not place the call.",
     ],
     checklist: [],
   },
@@ -383,7 +383,7 @@ export const liveMissions: LiveMission[] = [
     warning: callCredit,
     steps: [
       "Go to Conversations → Manual Actions.",
-      "If you start a row, it must be a contact you created with your marker, and the number must be a team test number.",
+      "If Call opens Connect a phone number, stop. Do not buy a number. An admin has to add a team-owned number first.",
       "Do not delete a row you did not create.",
     ],
     checklist: [
@@ -403,7 +403,7 @@ export const liveMissions: LiveMission[] = [
     steps: [
       "Open the HighLevel mobile app on the LP7 Demo location.",
       "Open your practice contact, or their conversation, and find Call.",
-      "If you tap Call, dial only a team or internal test number.",
+      "If Call opens Connect a phone number, stop. Do not buy a number. A real call needs a team-owned number added by an admin first.",
     ],
     checklist: [
       { id: "app", label: "I opened the HighLevel mobile app on LP7 Demo. LeadConnector counts as the same app." },
@@ -421,7 +421,7 @@ export const liveMissions: LiveMission[] = [
     warning: callCredit + " Do not save a new forwarding number, a text-back, a voicemail drop, or a recording change on this live account.",
     steps: [
       "Find the Web Dialer (green phone icon) and the number settings under Settings → Phone System → Phone Numbers.",
-      "Find Voicemail & Missed Call Text Back under Settings → Phone System → Voice.",
+      "If you see Connect a phone number, stop. Do not buy a number. An admin adds a team-owned number.",
       "Read what is already there. Do not save a change, send a test text, or publish a voicemail drop.",
     ],
     checklist: [
@@ -439,8 +439,8 @@ export const liveMissions: LiveMission[] = [
     ghlPath: "contacts",
     warning: callCredit,
     steps: [
-      "After a test call, pick one disposition on the post-call screen.",
-      "Put a note on the practice contact if you need the written recap. The note mission can read it.",
+      "Do not buy a phone number to force a test call. Stop at Connect a phone number.",
+      "The note and task icons are on the right-hand strip of your practice contact.",
       "Do not add a workflow send, and do not disposition someone else's call.",
     ],
     checklist: [
