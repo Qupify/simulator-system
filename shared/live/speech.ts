@@ -4,6 +4,25 @@ import type { LiveMission } from "./types.ts";
 
 export type SpeechPart = { step: string; text: string };
 
+export const SPEECH_RATES = [1, 1.15, 1.25, 1.5] as const;
+export const DEFAULT_SPEECH_RATE = 1.15;
+export const SPEECH_RATE_KEY = "lp7-live-speech-rate";
+
+export function parseSpeechRate(raw: string | null | undefined): number {
+  const value = Number(raw);
+  return (SPEECH_RATES as readonly number[]).includes(value) ? value : DEFAULT_SPEECH_RATE;
+}
+
+export function speechRateLabel(rate: number): string {
+  if (rate === DEFAULT_SPEECH_RATE) return "Normal+";
+  return `${rate}x`;
+}
+
+/** A cache miss while a clip is being stored comes back as 404 or 5xx. Try once more. */
+export function shouldRetryMissionAudio(status: number): boolean {
+  return status === 404 || status >= 500;
+}
+
 /** Drop markdown and turn menu arrows into words a voice can say. */
 export function speechText(raw: string): string {
   return raw
@@ -15,14 +34,22 @@ export function speechText(raw: string): string {
     .trim();
 }
 
+function spokenSentence(raw: string): string {
+  const text = speechText(raw);
+  if (!text) return "";
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 export function missionSpeechParts(mission: Pick<LiveMission, "title" | "summary" | "steps" | "warning">): SpeechPart[] {
-  const parts: SpeechPart[] = [
-    { step: "0", text: speechText(`${mission.title}. ${mission.summary}`) },
+  const parts: SpeechPart[] = [{ step: "0", text: spokenSentence(mission.title) }];
+  const summary = speechText(mission.summary);
+  if (summary) parts.push({ step: "summary", text: summary });
+  parts.push(
     ...mission.steps.map((step, index) => ({
       step: String(index + 1),
       text: speechText(`Step ${index + 1}. ${step}`),
     })),
-  ];
+  );
   if (mission.warning.trim()) parts.push({ step: "warning", text: speechText(mission.warning) });
   return parts;
 }
