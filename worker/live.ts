@@ -4,7 +4,10 @@ import { guideImages } from "../shared/live/guideImages.ts";
 import { getLiveMission, liveMissions } from "../shared/live/missions.ts";
 import type { LiveMission } from "../shared/live/types.ts";
 import { allPassed, liveScore, verifyLiveMission } from "../shared/live/verify.ts";
+import { decodeAudio } from "../shared/audio.ts";
+import { decideMissionAudio } from "../shared/live/speech.ts";
 import { canAccessLiveArea, roleLabel, type TraineeRole } from "../shared/roles.ts";
+import { openProspectVoice } from "./ai.ts";
 import { HttpError, dbFailure, readObject } from "./http.ts";
 import { GhlError, liveConfigured, loadPracticeWorld, locationId, type GhlConfig } from "./ghl.ts";
 
@@ -58,6 +61,36 @@ export function registerLive(app: Hono<AppEnv>) {
         .filter((mission) => canAccessLiveArea(role, mission.area))
         .map((mission) => publicMission(mission, location)),
     });
+  });
+
+  app.post("/api/live/missions/:id/audio", async (c) => {
+    try {
+      const decision = decideMissionAudio(c.get("trainee").role, c.req.param("id"), c.req.query("step") ?? "0");
+      if (decision.status !== 200) throw new HttpError(decision.status, decision.error);
+      if (!c.env.AI) throw new HttpError(503, "Voice instructions are off in this environment.");
+      const cacheKey = new Request(new URL(c.req.url).toString(), { method: "GET" });
+      const cache = caches.default;
+      const hit = await cache.match(cacheKey).catch(() => undefined);
+      if (hit) return hit;
+      let audio: ReadableStream<Uint8Array> | Uint8Array;
+      try {
+        audio = await openProspectVoice(c.env.AI, decision.text, 900);
+      } catch (error) {
+        if (error instanceof Error && error.message === "prospect_voice_unavailable") {
+          throw new HttpError(503, "Voice instructions are unavailable. The browser will read this step.");
+        }
+        throw error;
+      }
+      const bytes = audio instanceof ReadableStream ? await decodeAudio(audio) : audio;
+      if (!bytes || bytes.byteLength < 32) throw new HttpError(503, "Voice instructions are unavailable. The browser will read this step.");
+      const response = new Response(bytes, {
+        headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=604800" },
+      });
+      c.executionCtx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => undefined));
+      return response;
+    } catch (error) {
+      dbFailure(error);
+    }
   });
 
   app.get("/api/live/missions/:id", (c) => {

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api.ts";
+import { missionSpeechParts, type SpeechPart } from "../../shared/live/speech.ts";
 import { ErrorNote, Loading } from "../ui.tsx";
 
 type GuideImage = { url: string; caption: string; steps: number[]; partial?: boolean };
@@ -100,6 +101,7 @@ export function LiveMissionPage() {
   const [answers, setAnswers] = useState<Record<string, boolean>>({});
   const [result, setResult] = useState<Result | null>(null);
   const [zoom, setZoom] = useState<GuideImage | null>(null);
+  const narration = useMissionNarration(missionId ?? "", mission ? missionSpeechParts(mission) : []);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -184,8 +186,11 @@ export function LiveMissionPage() {
         <span className={mission.mode === "api" ? "pill level-core" : "pill"}>{mission.mode === "api" ? "API check" : "Self-check"}</span>
         <h1>{mission.title}</h1>
         <p className="lede">{mission.summary}</p>
+        <NarrationControls narration={narration} />
       </header>
-      <aside className="live-warn">{mission.warning}</aside>
+      <aside className={`live-warn${narration.active === "warning" ? " speaking" : ""}`} id="live-step-warning">
+        {mission.warning}
+      </aside>
       {enabled ? null : (
         <aside className="note">
           <strong>Checking is disabled here.</strong>
@@ -196,10 +201,20 @@ export function LiveMissionPage() {
         {mission.steps.map((step, index) => {
           const shots = (mission.images ?? []).filter((image) => image.steps[0] === index + 1);
           return (
-            <li key={step}>
+            <li key={step} id={`live-step-${index + 1}`} className={narration.active === String(index + 1) ? "speaking" : undefined}>
               <span>{index + 1}</span>
               <div>
-                <p>{step}</p>
+                <p>
+                  {step}{" "}
+                  <button
+                    type="button"
+                    className="text-button step-speak"
+                    aria-label={`Play step ${index + 1}`}
+                    onClick={() => narration.playOne(String(index + 1))}
+                  >
+                    Play step
+                  </button>
+                </p>
                 {shots.map((image) => (
                   <figure key={image.url} className="guide-shot">
                     <button type="button" onClick={() => setZoom(image)}>
@@ -286,4 +301,158 @@ export function LiveMissionPage() {
       ) : null}
     </div>
   );
+}
+
+function NarrationControls({ narration }: { narration: Narration }) {
+  const playing = narration.status === "playing";
+  return (
+    <div className="listen-controls" role="group" aria-label="Mission instructions">
+      <button className="btn" type="button" data-testid="listen-instructions" aria-label="Listen to instructions" onClick={() => narration.listen()}>
+        Listen to instructions
+      </button>
+      <button className="btn secondary" type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => narration.playPause()}>
+        {playing ? "Pause" : "Play"}
+      </button>
+      <button className="btn secondary" type="button" aria-label="Stop" onClick={() => narration.stop()}>
+        Stop
+      </button>
+      <button className="btn secondary" type="button" aria-label="Replay" onClick={() => narration.replay()}>
+        Replay
+      </button>
+    </div>
+  );
+}
+
+type Narration = ReturnType<typeof useMissionNarration>;
+
+function useMissionNarration(missionId: string, parts: SpeechPart[]) {
+  const partsRef = useRef(parts);
+  partsRef.current = parts;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const releaseRef = useRef<(() => void) | null>(null);
+  const tokenRef = useRef(0);
+  const [status, setStatus] = useState<"idle" | "playing" | "paused">("idle");
+  const [active, setActive] = useState<string | null>(null);
+
+  function halt() {
+    releaseRef.current?.();
+    releaseRef.current = null;
+    audioRef.current?.pause();
+    audioRef.current = null;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }
+
+  useEffect(() => {
+    return () => {
+      tokenRef.current += 1;
+      halt();
+    };
+  }, [missionId]);
+
+  useEffect(() => {
+    if (!active || active === "0") return;
+    document.getElementById(`live-step-${active}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [active]);
+
+  async function playPart(part: SpeechPart, token: number) {
+    if (tokenRef.current !== token) return;
+    setActive(part.step);
+    try {
+      const response = await fetch(`/api/live/missions/${missionId}/audio?step=${encodeURIComponent(part.step)}`, {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      if (tokenRef.current !== token) return;
+      if (!response.ok) throw new Error("voice");
+      const blob = await response.blob();
+      if (tokenRef.current !== token) return;
+      const url = URL.createObjectURL(blob);
+      await new Promise<void>((resolve, reject) => {
+        const audio = new Audio(url);
+        audioRef.current = audio;
+        const finish = () => {
+          releaseRef.current = null;
+          URL.revokeObjectURL(url);
+          resolve();
+        };
+        releaseRef.current = finish;
+        audio.onended = finish;
+        audio.onerror = () => {
+          releaseRef.current = null;
+          URL.revokeObjectURL(url);
+          reject(new Error("voice"));
+        };
+        void audio.play().catch(() => reject(new Error("voice")));
+      });
+    } catch {
+      if (tokenRef.current !== token || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      if (tokenRef.current !== token) return;
+      await new Promise<void>((resolve) => {
+        const utterance = new SpeechSynthesisUtterance(part.text);
+        const finish = () => {
+          releaseRef.current = null;
+          resolve();
+        };
+        releaseRef.current = finish;
+        utterance.onend = finish;
+        utterance.onerror = finish;
+        window.speechSynthesis.speak(utterance);
+      });
+    }
+  }
+
+  async function run(from: number, single: boolean) {
+    const token = ++tokenRef.current;
+    halt();
+    setStatus("playing");
+    const list = partsRef.current;
+    const last = single ? from : list.length - 1;
+    for (let index = from; index <= last; index += 1) {
+      const part = list[index];
+      if (!part || tokenRef.current !== token) return;
+      await playPart(part, token);
+      if (tokenRef.current !== token) return;
+    }
+    if (tokenRef.current === token) {
+      setStatus("idle");
+      setActive(null);
+    }
+  }
+
+  return {
+    status,
+    active,
+    listen() {
+      void run(0, false);
+    },
+    playPause() {
+      if (status === "playing") {
+        audioRef.current?.pause();
+        if ("speechSynthesis" in window) window.speechSynthesis.pause();
+        setStatus("paused");
+        return;
+      }
+      if (status === "paused") {
+        if (audioRef.current) void audioRef.current.play();
+        else if ("speechSynthesis" in window) window.speechSynthesis.resume();
+        setStatus("playing");
+        return;
+      }
+      void run(0, false);
+    },
+    stop() {
+      tokenRef.current += 1;
+      halt();
+      setStatus("idle");
+      setActive(null);
+    },
+    replay() {
+      void run(0, false);
+    },
+    playOne(step: string) {
+      const index = partsRef.current.findIndex((part) => part.step === step);
+      if (index >= 0) void run(index, true);
+    },
+  };
 }
