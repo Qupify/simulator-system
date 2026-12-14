@@ -89,8 +89,8 @@ export function prospectMessages(
 const WHISPER = "@cf/openai/whisper-large-v3-turbo";
 const AURA = "@cf/deepgram/aura-2-en";
 
-export async function openProspectVoice(ai: Ai, text: string): Promise<ReadableStream<Uint8Array> | Uint8Array> {
-  const line = text.trim().slice(0, 500);
+export async function openProspectVoice(ai: Ai, text: string, maxChars = 500): Promise<ReadableStream<Uint8Array> | Uint8Array> {
+  const line = text.trim().slice(0, maxChars);
   if (!line) throw new Error("prospect_voice_unavailable");
   let aura: unknown;
   try {
