@@ -23,6 +23,22 @@ export function shouldRetryMissionAudio(status: number): boolean {
   return status === 404 || status >= 500;
 }
 
+/** Bumped so clips cached by the bare request URL (before the intro was split) are never read. */
+export const MISSION_AUDIO_CACHE_VERSION = "2";
+
+/** Synthetic Cache API URL. The key follows the spoken words and the voice, not the request URL alone. */
+export async function missionAudioCacheKey(requestUrl: string, text: string, voice: string): Promise<string> {
+  const url = new URL(requestUrl);
+  url.searchParams.delete("v");
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${MISSION_AUDIO_CACHE_VERSION}\n${voice}\n${text}`),
+  );
+  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 12);
+  url.searchParams.set("v", `${MISSION_AUDIO_CACHE_VERSION}-${hex}`);
+  return url.toString();
+}
+
 /** Drop markdown and turn menu arrows into words a voice can say. */
 export function speechText(raw: string): string {
   return raw

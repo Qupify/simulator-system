@@ -5,9 +5,9 @@ import { getLiveMission, liveMissions } from "../shared/live/missions.ts";
 import type { LiveMission } from "../shared/live/types.ts";
 import { allPassed, liveScore, verifyLiveMission } from "../shared/live/verify.ts";
 import { decodeAudio } from "../shared/audio.ts";
-import { decideMissionAudio } from "../shared/live/speech.ts";
+import { decideMissionAudio, missionAudioCacheKey } from "../shared/live/speech.ts";
 import { canAccessLiveArea, roleLabel, type TraineeRole } from "../shared/roles.ts";
-import { openProspectVoice } from "./ai.ts";
+import { openProspectVoice, PROSPECT_VOICE_MODEL, PROSPECT_VOICE_SPEAKER } from "./ai.ts";
 import { HttpError, dbFailure, readObject } from "./http.ts";
 import { GhlError, liveConfigured, loadPracticeWorld, locationId, type GhlConfig } from "./ghl.ts";
 
@@ -68,13 +68,15 @@ export function registerLive(app: Hono<AppEnv>) {
       const decision = decideMissionAudio(c.get("trainee").role, c.req.param("id"), c.req.query("step") ?? "0");
       if (decision.status !== 200) throw new HttpError(decision.status, decision.error);
       if (!c.env.AI) throw new HttpError(503, "Voice instructions are off in this environment.");
-      const cacheKey = new Request(new URL(c.req.url).toString(), { method: "GET" });
+      const spoken = decision.text.trim().slice(0, 900);
+      const cacheUrl = await missionAudioCacheKey(c.req.url, spoken, `${PROSPECT_VOICE_MODEL}:${PROSPECT_VOICE_SPEAKER}`);
+      const cacheKey = new Request(cacheUrl, { method: "GET" });
       const cache = caches.default;
       const hit = await cache.match(cacheKey).catch(() => undefined);
       if (hit) return hit;
       let audio: ReadableStream<Uint8Array> | Uint8Array;
       try {
-        audio = await openProspectVoice(c.env.AI, decision.text, 900);
+        audio = await openProspectVoice(c.env.AI, spoken, 900);
       } catch (error) {
         if (error instanceof Error && error.message === "prospect_voice_unavailable") {
           throw new HttpError(503, "Voice instructions are unavailable. The browser will read this step.");
