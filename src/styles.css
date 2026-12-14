@@ -263,8 +263,18 @@ button, input, textarea { font: inherit; color: inherit; }
 .timeline li:last-child div { border-left-color: transparent; }
 .timeline li.speaking div { background: #f8ecdf; border-radius: 12px; }
 .live-warn.speaking { outline: 2px solid #b8612a; }
-.listen-controls { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.8rem; }
+.listen-controls { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin-top: 0.8rem; }
 .listen-controls .btn { min-height: 44px; }
+.speed-picker { display: flex; flex-wrap: wrap; gap: 0.2rem; }
+.speed-picker button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+.speed-picker button[aria-pressed="true"] { background: var(--ink); color: #f6f1e7; border-color: var(--ink); }
 .step-speak { min-height: 44px; margin-left: 0.35rem; }
 .guide-shot { margin: 0.75rem 0 0; }
 .guide-shot button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
