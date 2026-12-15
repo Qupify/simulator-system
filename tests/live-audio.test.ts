@@ -4,6 +4,7 @@ import { getLiveMission } from "../shared/live/missions.ts";
 import {
   decideMissionAudio,
   DEFAULT_SPEECH_RATE,
+  missionAudioCacheKey,
   missionSpeechParts,
   parseSpeechRate,
   shouldRetryMissionAudio,
@@ -45,6 +46,26 @@ test("speaking speed defaults to a slightly faster rate and only known rates sti
   assert.equal(speechRateLabel(1.15), "Normal+");
   assert.equal(speechRateLabel(1), "1x");
   assert.equal(speechRateLabel(1.25), "1.25x");
+});
+
+test("the mission audio cache key follows the spoken text and ignores the old url", async () => {
+  const page = "https://sales.example/api/live/missions/live-contact-book/audio?step=0";
+  const voice = "@cf/deepgram/aura-2-en:asteria";
+  const title = "Book from the contact record.";
+  const first = await missionAudioCacheKey(page, title, voice);
+  const again = await missionAudioCacheKey(page, title, voice);
+  assert.equal(first, again);
+  assert.match(first, /[?&]v=2-[0-9a-f]{12}$/);
+  assert.notEqual(first, page);
+
+  const intro = await missionAudioCacheKey(page, `${title} Open your practice contact.`, voice);
+  assert.notEqual(first, intro);
+
+  const otherVoice = await missionAudioCacheKey(page, title, "@cf/deepgram/aura-2-en:luna");
+  assert.notEqual(first, otherVoice);
+
+  const clientVersion = await missionAudioCacheKey(`${page}&v=1-aaaaaaaaaaaa`, title, voice);
+  assert.equal(clientVersion, first);
 });
 
 test("a failed mission clip is retried once when the status is a cache miss", () => {

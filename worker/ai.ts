@@ -87,14 +87,15 @@ export function prospectMessages(
 }
 
 const WHISPER = "@cf/openai/whisper-large-v3-turbo";
-const AURA = "@cf/deepgram/aura-2-en";
+export const PROSPECT_VOICE_MODEL = "@cf/deepgram/aura-2-en";
+export const PROSPECT_VOICE_SPEAKER = "asteria";
 
 export async function openProspectVoice(ai: Ai, text: string, maxChars = 500): Promise<ReadableStream<Uint8Array> | Uint8Array> {
   const line = text.trim().slice(0, maxChars);
   if (!line) throw new Error("prospect_voice_unavailable");
   let aura: unknown;
   try {
-    aura = await ai.run(AURA, { text: line, speaker: "asteria", encoding: "mp3" });
+    aura = await ai.run(PROSPECT_VOICE_MODEL, { text: line, speaker: PROSPECT_VOICE_SPEAKER, encoding: "mp3" });
   } catch (error) {
     console.error(JSON.stringify({ message: "aura_tts_failed", error: error instanceof Error ? error.message : String(error) }));
     throw new Error("prospect_voice_unavailable");
