@@ -24,7 +24,7 @@ type Drill = {
   definition: string;
   overall: Overall;
   modules: { id: string; title: string; status: string; lessonsDone: number; lessonCount: number; quizBest: number | null }[];
-  items: { id: string; title: string; kind: string; status: string; bestScore: number | null; attempts: number; lastAt: string | null }[];
+  items: { area?: string; id: string; title: string; kind: string; status: string; bestScore: number | null; attempts: number; lastAt: string | null }[];
   calls: { id: string; title: string; status: string; score: number | null; startedAt: string; transcript: { role: string; content: string; at: string }[] }[];
   liveChecks: {
     id: string;
@@ -183,6 +183,24 @@ export function ManagerTraineePage() {
         </p>
         <p className="quiet">Last active {data.trainee.lastSeenAt ? formatWhen(data.trainee.lastSeenAt) : "—"}</p>
       </header>
+      <section>
+        <h2>Course</h2>
+        <ul className="plain-list">
+          {data.items
+            .filter((item) => item.area === "course")
+            .map((item) => (
+              <li key={item.id}>
+                <span>
+                  <strong>{item.title}</strong>
+                  <small>
+                    {item.kind} · {item.status}
+                    {item.bestScore === null ? "" : ` · best ${item.bestScore}`}
+                  </small>
+                </span>
+              </li>
+            ))}
+        </ul>
+      </section>
       <section>
         <h2>Call transcripts</h2>
         {data.calls.length === 0 ? <p className="quiet">No calls saved.</p> : null}

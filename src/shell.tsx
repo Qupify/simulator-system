@@ -5,6 +5,7 @@ import { initials } from "./api.ts";
 const links = [
   { to: "/practice", label: "Role-play", end: false },
   { to: "/live", label: "Live GHL", end: false },
+  { to: "/course", label: "Course", end: false },
   { to: "/progress", label: "Progress", end: false },
   { to: "/team", label: "Team", end: false },
   { to: "/manage", label: "Manager", end: false },

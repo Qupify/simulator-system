@@ -1,6 +1,7 @@
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { managerCodeMatches } from "../shared/access.ts";
+import { coursePieces } from "../shared/course/progress.ts";
 import { liveMissions } from "../shared/live/missions.ts";
 import { canAccessLiveArea, parseRole, roleLabel, type TraineeRole } from "../shared/roles.ts";
 import {
@@ -24,7 +25,7 @@ type AppEnv = {
 type History = { at: string; score: number | null; label: string };
 
 type ReportItem = {
-  area: "tutorials" | "calls" | "sandbox" | "live";
+  area: "tutorials" | "calls" | "sandbox" | "live" | "course";
   id: string;
   title: string;
   kind: string;
@@ -68,9 +69,11 @@ export async function buildReport(
   db: D1Database,
   trainee: { id: string; name: string; lastSeenAt: string; role: TraineeRole },
 ): Promise<Report> {
-  const [sims, liveRows] = await Promise.all([
+  const [sims, liveRows, slideRows, quizRows] = await Promise.all([
     db.prepare("SELECT id, scenario_id, status, score_overall, started_at, ended_at FROM simulations WHERE trainee_id = ?").bind(trainee.id).all<{ id: string; scenario_id: string; status: string; score_overall: number | null; started_at: string; ended_at: string | null }>(),
     db.prepare("SELECT mission_id, mode, status, score, detail, marker, started_at, completed_at FROM live_mission_attempts WHERE trainee_id = ?").bind(trainee.id).all<{ mission_id: string; mode: string; status: string; score: number | null; detail: string | null; marker: string; started_at: string; completed_at: string | null }>(),
+    db.prepare("SELECT slide_id FROM course_slide_views WHERE trainee_id = ?").bind(trainee.id).all<{ slide_id: string }>(),
+    db.prepare("SELECT module_id, score, total, created_at FROM course_quiz_attempts WHERE trainee_id = ?").bind(trainee.id).all<{ module_id: string; score: number; total: number; created_at: string }>(),
   ]);
 
   const items: ReportItem[] = [];
@@ -115,10 +118,30 @@ export async function buildReport(
     });
   }
 
-  const counted = items.filter((item) => item.area === "calls" || item.area === "live");
+  for (const piece of coursePieces(
+    new Set(slideRows.results.map((row) => row.slide_id)),
+    quizRows.results.map((row) => ({ moduleId: row.module_id, score: row.score, total: row.total, at: row.created_at })),
+  )) {
+    items.push({
+      area: "course",
+      id: piece.id,
+      title: piece.title,
+      kind: piece.kind,
+      status: piece.status,
+      bestScore: piece.bestScore,
+      attempts: piece.attempts,
+      lastAt: piece.lastAt,
+      history: quizRows.results
+        .filter((row) => piece.kind === "Quiz" && row.module_id === piece.moduleId)
+        .map((row) => ({ at: row.created_at, score: row.score, label: `${row.score}/${row.total}` })),
+    });
+  }
+
+  const counted = items.filter((item) => item.area === "calls" || item.area === "live" || item.area === "course");
   const areaMeta = [
     { id: "calls", label: "Role-play" },
     { id: "live", label: "Live GHL" },
+    { id: "course", label: "Course" },
   ] as const;
   const areas: AreaSummary[] = areaMeta.map((area) => {
     const summary = summarize(counted.filter((item) => item.area === area.id).map((item) => item.status));
@@ -137,7 +160,7 @@ export async function buildReport(
 
 function csvFor(reports: Report[]): string {
   return toCsv([
-    ["Name", "Role", "Last active", "Badge", "Overall percent", "Role-play done", "Role-play total", "Live GHL done", "Live GHL total"],
+    ["Name", "Role", "Last active", "Badge", "Overall percent", "Role-play done", "Role-play total", "Live GHL done", "Live GHL total", "Course done", "Course total"],
     ...reports.map((report) => {
       const area = (id: string) => report.areas.find((item) => item.id === id);
       return [
@@ -150,6 +173,8 @@ function csvFor(reports: Report[]): string {
         area("calls")?.total ?? 0,
         area("live")?.done ?? 0,
         area("live")?.total ?? 0,
+        area("course")?.done ?? 0,
+        area("course")?.total ?? 0,
       ];
     }),
   ]);
