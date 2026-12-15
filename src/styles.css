@@ -276,6 +276,16 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .speed-picker button[aria-pressed="true"] { background: var(--ink); color: #f6f1e7; border-color: var(--ink); }
 .step-speak { min-height: 44px; margin-left: 0.35rem; }
+.course-slide img { width: 4.5rem; height: 4.5rem; object-fit: contain; }
+.course-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+.course-compare img { width: 2.2rem; height: 2.2rem; vertical-align: middle; margin-right: 0.4rem; }
+.course-slide-list { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.course-slide-list button { min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: transparent; padding: 0.35rem 0.8rem; }
+.course-slide-list button.on { background: var(--ink); color: #f6f1e7; }
+.sheet label { display: flex; gap: 0.55rem; align-items: flex-start; margin: 0.45rem 0; }
+@media (max-width: 700px) {
+  .course-compare { grid-template-columns: 1fr; }
+}
 .guide-shot { margin: 0.75rem 0 0; }
 .guide-shot button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .guide-shot img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }

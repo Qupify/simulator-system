@@ -5,7 +5,7 @@ export type ItemStatus = "not_started" | "in_progress" | "completed";
 export type ProgressBadge = "Not started" | "In progress" | "Finished";
 
 export const FINISHED_DEFINITION =
-  "A trainee has finished the simulation when every role-play scenario has a scored session and every Live GHL mission open to their role is passed. Sales Agents are scored on Contacts, Conversations, Calendars, Opportunities, Payments, and Calling. Admins are scored on every Live GHL area.";
+  "A trainee has finished the simulation when every role-play scenario has a scored session, every Live GHL mission open to their role is passed, and every Sales Academy lesson is complete with the module assessment passed. Sales Agents are scored on Contacts, Conversations, Calendars, Opportunities, Payments, and Calling. Admins are scored on every Live GHL area.";
 
 export function itemStatus(completed: boolean, started: boolean): ItemStatus {
   if (completed) return "completed";

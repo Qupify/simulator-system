@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { accessGranted } from "../shared/access.ts";
 import { canAccessLiveArea, parseRole, roleLabel, type TraineeRole } from "../shared/roles.ts";
+import { coursePieces } from "../shared/course/progress.ts";
 import { findLesson, getModule, lessonCount, modules } from "../shared/modules/index.ts";
 import { toPublicModule, toPublicScenario } from "../shared/public.ts";
 import { firstName, getScenario, scenarios } from "../shared/scenarios/index.ts";
@@ -25,6 +26,7 @@ import { takeSentences } from "../shared/voice.ts";
 import { HttpError, cleanName, dbFailure, readObject } from "./http.ts";
 import { liveMissionsForModule } from "../shared/live/missions.ts";
 import { getMission } from "../shared/sandbox/missions.ts";
+import { registerCourse } from "./course.ts";
 import { registerLive, liveMissionTitle } from "./live.ts";
 import { registerProgress } from "./progress.ts";
 import { lessonPractice, modulePractice, registerSandbox } from "./sandbox.ts";
@@ -759,22 +761,45 @@ app.get("/api/team", async (c) => {
        FROM trainees t
        ORDER BY t.last_seen_at DESC`,
     ).all<TeamRow>();
+    const [courseSlides, courseQuizzes] = await Promise.all([
+      c.env.DB.prepare("SELECT trainee_id, slide_id FROM course_slide_views").all<{ trainee_id: string; slide_id: string }>(),
+      c.env.DB.prepare("SELECT trainee_id, module_id, score, total, created_at FROM course_quiz_attempts").all<{
+        trainee_id: string;
+        module_id: string;
+        score: number;
+        total: number;
+        created_at: string;
+      }>(),
+    ]);
+    const courseTotal = coursePieces(new Set(), []).length;
     return c.json({
       lessonsTotal: lessonCount(),
-      trainees: rows.results.map((row) => ({
-        id: row.id,
-        name: row.name,
-        createdAt: row.created_at,
-        lastSeenAt: row.last_seen_at,
-        lessonsDone: numberOrZero(row.lessons_done),
-        quizAverage: numberOrNull(row.quiz_avg),
-        simulationsCompleted: numberOrZero(row.sims_done),
-        simulationAverage: numberOrNull(row.sim_avg),
-        missionsCompleted: numberOrZero(row.missions_done),
-        missionAverage: numberOrNull(row.mission_avg),
-        livePassed: numberOrZero(row.live_done),
-        liveAverage: numberOrNull(row.live_avg),
-      })),
+      courseTotal,
+      trainees: rows.results.map((row) => {
+        const seen = new Set(courseSlides.results.filter((item) => item.trainee_id === row.id).map((item) => item.slide_id));
+        const pieces = coursePieces(
+          seen,
+          courseQuizzes.results
+            .filter((item) => item.trainee_id === row.id)
+            .map((item) => ({ moduleId: item.module_id, score: item.score, total: item.total, at: item.created_at })),
+        );
+        return {
+          id: row.id,
+          name: row.name,
+          createdAt: row.created_at,
+          lastSeenAt: row.last_seen_at,
+          lessonsDone: numberOrZero(row.lessons_done),
+          quizAverage: numberOrNull(row.quiz_avg),
+          simulationsCompleted: numberOrZero(row.sims_done),
+          simulationAverage: numberOrNull(row.sim_avg),
+          missionsCompleted: numberOrZero(row.missions_done),
+          missionAverage: numberOrNull(row.mission_avg),
+          livePassed: numberOrZero(row.live_done),
+          liveAverage: numberOrNull(row.live_avg),
+          courseDone: pieces.filter((piece) => piece.status === "completed").length,
+          courseTotal,
+        };
+      }),
     });
   } catch (error) {
     dbFailure(error);
@@ -789,7 +814,7 @@ app.get("/api/team/:id", async (c) => {
       .bind(c.req.param("id"))
       .first<{ id: string; name: string; created_at: string; last_seen_at: string }>();
     if (!trainee) throw new HttpError(404, "That trainee is not on the floor.");
-    const [doneRows, quizRows, simRows, missionRows, liveRows] = await Promise.all([
+    const [doneRows, quizRows, simRows, missionRows, liveRows, courseSlides, courseQuizzes] = await Promise.all([
       c.env.DB.prepare("SELECT lesson_id, module_id FROM lesson_progress WHERE trainee_id = ?")
         .bind(trainee.id)
         .all<{ lesson_id: string; module_id: string }>(),
@@ -815,9 +840,17 @@ app.get("/api/team/:id", async (c) => {
       )
         .bind(trainee.id)
         .all<LiveRow>(),
+      c.env.DB.prepare("SELECT slide_id FROM course_slide_views WHERE trainee_id = ?").bind(trainee.id).all<{ slide_id: string }>(),
+      c.env.DB.prepare("SELECT module_id, score, total, created_at FROM course_quiz_attempts WHERE trainee_id = ? ORDER BY created_at DESC")
+        .bind(trainee.id)
+        .all<{ module_id: string; score: number; total: number; created_at: string }>(),
     ]);
     const done = new Set(doneRows.results.map((row) => row.lesson_id));
     const bestQuiz = bestByModule(quizRows.results);
+    const academy = coursePieces(
+      new Set(courseSlides.results.map((row) => row.slide_id)),
+      courseQuizzes.results.map((row) => ({ moduleId: row.module_id, score: row.score, total: row.total, at: row.created_at })),
+    );
     return c.json({
       trainee: {
         id: trainee.id,
@@ -878,6 +911,14 @@ app.get("/api/team/:id", async (c) => {
         startedAt: row.started_at,
         completedAt: row.completed_at,
       })),
+      course: academy.map((piece) => ({
+        id: piece.id,
+        title: piece.title,
+        kind: piece.kind,
+        status: piece.status,
+        bestScore: piece.bestScore,
+        attempts: piece.attempts,
+      })),
     });
   } catch (error) {
     dbFailure(error);
@@ -886,6 +927,7 @@ app.get("/api/team/:id", async (c) => {
 
 registerSandbox(app);
 registerLive(app);
+registerCourse(app);
 registerProgress(app);
 
 function publicMissionTitle(id: string): string {

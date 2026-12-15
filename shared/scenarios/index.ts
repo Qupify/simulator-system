@@ -7,6 +7,7 @@ import { inboundHvac } from "./inbound-hvac.ts";
 import { objectionInfo } from "./objection-info.ts";
 import { objectionPartner } from "./objection-partner.ts";
 import { objectionPrice } from "./objection-price.ts";
+import { nepqWebinar } from "./nepq-webinar.ts";
 import { objectionWebguy } from "./objection-webguy.ts";
 
 /** Append a scenario here after you add its file. Ids are stored on practice calls, so don't rename them. */
@@ -20,6 +21,7 @@ export const scenarios: Scenario[] = [
   objectionWebguy,
   objectionPartner,
   closeFitness,
+  nepqWebinar,
 ];
 
 export function getScenario(id: string): Scenario | undefined {

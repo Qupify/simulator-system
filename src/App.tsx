@@ -6,6 +6,7 @@ import { CallPage } from "./pages/CallPage.tsx";
 import { ScorePage } from "./pages/ScorePage.tsx";
 import { Shell } from "./shell.tsx";
 import { ManagerPage, ManagerTraineePage } from "./pages/ManagerPage.tsx";
+import { CourseHome, CourseLessonPage, CourseQuizPage } from "./pages/CoursePage.tsx";
 import { LiveHome, LiveMissionPage } from "./pages/LivePage.tsx";
 import { ProgressPage } from "./pages/ProgressPage.tsx";
 import { TeamPage, TraineePage } from "./pages/TeamPage.tsx";
@@ -52,6 +53,9 @@ export function App() {
         <Route path="calls/:simulationId/score" element={<ScorePage />} />
         <Route path="live" element={<LiveHome />} />
         <Route path="live/:missionId" element={<LiveMissionPage />} />
+        <Route path="course" element={<CourseHome />} />
+        <Route path="course/:moduleId/quiz" element={<CourseQuizPage />} />
+        <Route path="course/:moduleId/:lessonId" element={<CourseLessonPage />} />
         <Route path="progress" element={<ProgressPage />} />
         <Route path="manage" element={<ManagerPage />} />
         <Route path="manage/:traineeId" element={<ManagerTraineePage />} />

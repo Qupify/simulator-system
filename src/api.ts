@@ -183,7 +183,10 @@ export type TeamResponse = {
     missionAverage: number | null;
     livePassed: number;
     liveAverage: number | null;
+    courseDone: number;
+    courseTotal: number;
   }[];
+  courseTotal: number;
 };
 
 export type TraineeDetail = {
@@ -234,6 +237,7 @@ export type TraineeDetail = {
     startedAt: string;
     completedAt: string | null;
   }[];
+  course: { id: string; title: string; kind: string; status: string; bestScore: number | null; attempts: number }[];
 };
 
 export function formatWhen(iso: string): string {

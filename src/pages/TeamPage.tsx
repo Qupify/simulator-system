@@ -20,7 +20,7 @@ export function TeamPage() {
       <header className="hero">
         <p className="eyebrow">Team</p>
         <h1>Who is putting the work in.</h1>
-        <p className="lede">Role-play scores and Live GHL. Same name, same profile.</p>
+        <p className="lede">Role-play scores, Live GHL, and the Sales Academy. Same name, same profile.</p>
       </header>
       <div className="people">
         {data.trainees.map((person) => {
@@ -46,6 +46,10 @@ export function TeamPage() {
                 <div>
                   <dt>Live GHL</dt>
                   <dd>{person.livePassed}{person.liveAverage === null ? "" : ` · ${person.liveAverage}`}</dd>
+                </div>
+                <div>
+                  <dt>Course</dt>
+                  <dd>{person.courseDone}/{person.courseTotal}</dd>
                 </div>
               </dl>
             </Link>
@@ -94,6 +98,27 @@ export function TraineePage() {
                   <small>
                     Live GHL · {mission.mode === "self" ? "Self-check" : "API check"} · {mission.status}
                     {mission.score === null ? "" : ` · ${mission.score}`} · {mission.marker}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section>
+        <h2>Course</h2>
+        {data.course.length === 0 ? (
+          <p className="quiet">No course pieces yet.</p>
+        ) : (
+          <ul className="plain-list">
+            {data.course.map((piece) => (
+              <li key={piece.id}>
+                <span>
+                  <strong>{piece.title}</strong>
+                  <small>
+                    {piece.kind} · {piece.status}
+                    {piece.bestScore === null ? "" : ` · best ${piece.bestScore}`}
+                    {piece.attempts ? ` · ${piece.attempts}` : ""}
                   </small>
                 </span>
               </li>
