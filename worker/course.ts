@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import { decodeAudio } from "../shared/audio.ts";
 import { findCourseNarration, findCourseSlide, getCourseModule } from "../shared/course/modules.ts";
-import { gradeCourseQuiz, presentCourse } from "../shared/course/progress.ts";
+import { gradeCourseQuiz, presentCourse, type CourseQuizAttempt } from "../shared/course/progress.ts";
 import type { TraineeRole } from "../shared/roles.ts";
 import { openProspectVoice } from "./ai.ts";
 import { HttpError, dbFailure, readObject } from "./http.ts";
@@ -22,24 +22,69 @@ async function courseAudioCacheKey(requestUrl: string, text: string): Promise<st
   return url.toString();
 }
 
+function parseIndexList(raw: string | null): number[] {
+  if (!raw) return [];
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (!Array.isArray(value)) return [];
+    return value.flatMap((item) => (typeof item === "number" && Number.isInteger(item) ? [item] : []));
+  } catch {
+    return [];
+  }
+}
+
 async function loadCourseState(db: D1Database, traineeId: string) {
-  const [slides, quizzes] = await Promise.all([
-    db.prepare("SELECT slide_id FROM course_slide_views WHERE trainee_id = ?").bind(traineeId).all<{ slide_id: string }>(),
-    db.prepare("SELECT module_id, score, created_at FROM course_quiz_attempts WHERE trainee_id = ?")
+  const [slides, quizzes, state] = await Promise.all([
+    db.prepare("SELECT slide_id, seen_at FROM course_slide_views WHERE trainee_id = ?").bind(traineeId).all<{ slide_id: string; seen_at: string }>(),
+    db
+      .prepare("SELECT module_id, score, total, passed, answers_json, wrong_json, created_at FROM course_quiz_attempts WHERE trainee_id = ?")
       .bind(traineeId)
-      .all<{ module_id: string; score: number; created_at: string }>(),
+      .all<{
+        module_id: string;
+        score: number;
+        total: number;
+        passed: number;
+        answers_json: string | null;
+        wrong_json: string | null;
+        created_at: string;
+      }>(),
+    db.prepare("SELECT last_slide_id FROM course_module_state WHERE trainee_id = ? ORDER BY updated_at DESC LIMIT 1")
+      .bind(traineeId)
+      .first<{ last_slide_id: string }>(),
   ]);
+  const attempts: CourseQuizAttempt[] = quizzes.results.map((row) => ({
+    moduleId: row.module_id,
+    score: row.score,
+    total: row.total,
+    at: row.created_at,
+    passed: row.passed === 1,
+    answers: parseIndexList(row.answers_json),
+    wrong: parseIndexList(row.wrong_json),
+  }));
+  const latestSeen = slides.results.slice().sort((a, b) => a.seen_at.localeCompare(b.seen_at)).at(-1)?.slide_id ?? null;
   return {
     seen: new Set(slides.results.map((row) => row.slide_id)),
-    quizzes: quizzes.results.map((row) => ({ moduleId: row.module_id, score: row.score, at: row.created_at })),
+    quizzes: attempts,
+    lastSlideId: state?.last_slide_id ?? latestSeen,
   };
+}
+
+async function rememberSlide(db: D1Database, traineeId: string, moduleId: string, slideId: string, now: string) {
+  await db
+    .prepare(
+      `INSERT INTO course_module_state (trainee_id, module_id, last_slide_id, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT (trainee_id, module_id) DO UPDATE SET last_slide_id = excluded.last_slide_id, updated_at = excluded.updated_at`,
+    )
+    .bind(traineeId, moduleId, slideId, now)
+    .run();
 }
 
 export function registerCourse(app: Hono<AppEnv>) {
   app.get("/api/course", async (c) => {
     try {
       const state = await loadCourseState(c.env.DB, c.get("trainee").id);
-      return c.json(presentCourse(state.seen, state.quizzes));
+      return c.json(presentCourse(state.seen, state.quizzes, state.lastSlideId));
     } catch (error) {
       dbFailure(error);
     }
@@ -57,6 +102,7 @@ export function registerCourse(app: Hono<AppEnv>) {
       )
         .bind(c.get("trainee").id, found.slide.id, found.module.id, found.lesson.id, now)
         .run();
+      await rememberSlide(c.env.DB, c.get("trainee").id, found.module.id, found.slide.id, now);
       return c.json({ ok: true, slideId: found.slide.id });
     } catch (error) {
       dbFailure(error);
@@ -71,10 +117,21 @@ export function registerCourse(app: Hono<AppEnv>) {
       const answers = Array.isArray(body.answers) ? body.answers : [];
       const grade = gradeCourseQuiz(module, answers);
       const now = new Date().toISOString();
+      const storedAnswers = answers.map((value) => (typeof value === "number" && Number.isInteger(value) ? value : -1));
       await c.env.DB.prepare(
-        "INSERT INTO course_quiz_attempts (id, trainee_id, module_id, score, total, passed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO course_quiz_attempts (id, trainee_id, module_id, score, total, passed, created_at, answers_json, wrong_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
-        .bind(crypto.randomUUID(), c.get("trainee").id, module.id, grade.score, grade.total, grade.passed ? 1 : 0, now)
+        .bind(
+          crypto.randomUUID(),
+          c.get("trainee").id,
+          module.id,
+          grade.score,
+          grade.total,
+          grade.passed ? 1 : 0,
+          now,
+          JSON.stringify(storedAnswers),
+          JSON.stringify(grade.wrong),
+        )
         .run();
       return c.json({ score: grade.score, total: grade.total, passed: grade.passed, wrong: grade.wrong });
     } catch (error) {

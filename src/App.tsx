@@ -56,6 +56,7 @@ export function App() {
         <Route path="course" element={<CourseHome />} />
         <Route path="course/:moduleId/quiz" element={<CourseQuizPage />} />
         <Route path="course/:moduleId/:lessonId" element={<CourseLessonPage />} />
+        <Route path="course/*" element={<CourseHome />} />
         <Route path="progress" element={<ProgressPage />} />
         <Route path="manage" element={<ManagerPage />} />
         <Route path="manage/:traineeId" element={<ManagerTraineePage />} />

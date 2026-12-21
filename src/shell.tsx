@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import type { Trainee } from "./api.ts";
 import { initials } from "./api.ts";
 
@@ -20,6 +20,8 @@ export function Shell({
   onLogout: () => Promise<void>;
   children: React.ReactNode;
 }) {
+  const location = useLocation();
+  const course = location.pathname === "/course" || location.pathname.startsWith("/course/");
   return (
     <div className="app">
       <a className="skip" href="#content">
@@ -57,7 +59,7 @@ export function Shell({
           ))}
         </nav>
       </header>
-      <main id="content" className="page">
+      <main id="content" className={course ? "page page-course" : "page"}>
         {children}
       </main>
       <footer className="foot">
