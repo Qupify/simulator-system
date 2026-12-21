@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
+import { AcademyDeck, type AcademyModule } from "../course/AcademyDeck.tsx";
 import { api } from "../api.ts";
 import {
   AGENDA_COPY,
@@ -66,6 +67,7 @@ type QuizState = {
 type CourseModule = {
   id: string;
   title: string;
+  subtitle: string;
   passCorrect: number;
   sections: { id: string; name: string }[];
   lastSlideId: string | null;
@@ -115,15 +117,83 @@ function Page({ kicker, title, children }: { kicker: string; title: string; chil
 }
 
 export function CourseHome() {
-  return <CourseDeck />;
+  const { moduleId } = useParams();
+  if (!moduleId) return <CourseHub />;
+  if (moduleId === "nepq-m1") return <CourseDeck />;
+  return <AcademyLoader moduleId={moduleId} />;
 }
 
 export function CourseLessonPage() {
-  return <Navigate to="/course" replace />;
+  const { moduleId } = useParams();
+  return <Navigate to={moduleId ? `/course/${moduleId}` : "/course"} replace />;
 }
 
 export function CourseQuizPage() {
-  return <Navigate to="/course" replace />;
+  const { moduleId } = useParams();
+  return <Navigate to={moduleId ? `/course/${moduleId}` : "/course"} replace />;
+}
+
+function CourseHub() {
+  const [data, setData] = useState<CoursePayload | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<CoursePayload>("/api/course")
+      .then(setData)
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load the course."));
+  }, []);
+  if (error) return <ErrorNote message={error} />;
+  if (!data) return <Loading label="Opening the course…" />;
+  return (
+    <div className="lp7-course course-hub">
+      <header className="deck-top">
+        <img className="logo" src={img("logo")} alt="LP7" />
+        <div className="ttl">
+          LP7 SALES ACADEMY
+          <b>Choose a module</b>
+        </div>
+      </header>
+      <main className="deck-stage">
+        <div className="screen">
+          <div className="kicker">LP7 SALES ACADEMY</div>
+          <h1 className="title">Four modules. Pick up where you left off.</h1>
+          <div className="hub-grid">
+            {data.modules.map((courseModule, index) => {
+              const seen = courseModule.screens.filter((screen) => screen.seen).length;
+              const resume = courseModule.lastSlideId ? "Resume" : "Start";
+              return (
+                <Link key={courseModule.id} className="hub-card" to={`/course/${courseModule.id}`}>
+                  <span className="hub-num">Module {index + 1}</span>
+                  <h2>{courseModule.title}</h2>
+                  <p>{courseModule.subtitle}</p>
+                  <small>
+                    {seen} of {courseModule.screens.length} screens
+                    {courseModule.quiz.best === null ? "" : ` · best ${courseModule.quiz.best}/10`}
+                    {courseModule.quiz.passed ? " · passed" : ""}
+                  </small>
+                  <span className="btn gold small">{resume} →</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function AcademyLoader({ moduleId }: { moduleId: string }) {
+  const [data, setData] = useState<CoursePayload | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<CoursePayload>("/api/course")
+      .then(setData)
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load the course."));
+  }, []);
+  if (error) return <ErrorNote message={error} />;
+  if (!data) return <Loading label="Opening the course…" />;
+  const courseModule = data.modules.find((item) => item.id === moduleId);
+  if (!courseModule) return <ErrorNote message="That module is not in the course." />;
+  return <AcademyDeck module={courseModule as AcademyModule} />;
 }
 
 function CourseDeck() {
@@ -280,6 +350,9 @@ function CourseDeck() {
         <div className="ttl">
           LP7 SALES ACADEMY · MODULE 1<b>{sectionName}</b>
         </div>
+        <Link className="btn small" to="/course">
+          Modules
+        </Link>
         <button className="btn small" type="button" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}>
           ☰ <span>Menu</span>
         </button>

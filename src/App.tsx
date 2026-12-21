@@ -54,6 +54,7 @@ export function App() {
         <Route path="live" element={<LiveHome />} />
         <Route path="live/:missionId" element={<LiveMissionPage />} />
         <Route path="course" element={<CourseHome />} />
+        <Route path="course/:moduleId" element={<CourseHome />} />
         <Route path="course/:moduleId/quiz" element={<CourseQuizPage />} />
         <Route path="course/:moduleId/:lessonId" element={<CourseLessonPage />} />
         <Route path="course/*" element={<CourseHome />} />

@@ -1,16 +1,19 @@
 /** LP7 Sales Academy content. Add a module to this list; ids are stored on progress rows. */
 
+import { academyModules } from "./academy-modules.ts";
 import { COURSE_SCREEN_IDS, COURSE_SECTIONS, type CourseScreenId, type CourseSectionId } from "./copy.ts";
 
 export type CourseSlide = {
-  id: CourseScreenId;
+  id: string;
   title: string;
   label?: string;
-  sec: CourseSectionId;
+  sec: string;
   /** Narration read by Listen. Built on the server; the client does not send this. */
   transcript: string;
   audio: boolean;
 };
+
+export type CourseSection = { id: string; name: string };
 
 export type CourseLesson = {
   id: string;
@@ -40,6 +43,9 @@ export type CourseModule = {
   minutes: number;
   /** Correct answers required, out of quiz.length. */
   passCorrect: number;
+  /** Module 1 ships MP3 files. Later modules synthesize speaker notes on the server. */
+  audio?: "static" | "tts";
+  sections?: readonly CourseSection[];
   lessons: CourseLesson[];
   quizIntro: string;
   quizNarration: CourseNarration[];
@@ -48,7 +54,7 @@ export type CourseModule = {
 
 const slide = (
   id: CourseScreenId,
-  sec: CourseSectionId,
+  sec: CourseSectionId | string,
   title: string,
   transcript: string,
   audio: boolean,
@@ -405,6 +411,8 @@ export const courseModules: CourseModule[] = [
           'Question 9. What is the correct order of the NEPQ invite-call stages? A: Connect → Situation → Problem → Solution → Consequence → Qualify → Commit. B: Connect → Commit → Situation → Problem → Consequence → Qualify → Solution. C: Situation → Problem → Connect → Commit → Solution → Consequence → Qualify. D: Problem → Consequence → Connect → Situation → Qualify → Solution → Commit. Question 10. Which is the strongest way to end an invite call? A: "I\'ll try to make it.". B: A calendar invite accepted on the call, plus their reason for attending in their own words. C: A promise to check their email later. D: Agreement to buy the coach\'s program. Choose one answer for each question.',
       },
     ],
+    audio: "static",
+    sections: COURSE_SECTIONS,
     quiz: [
       {
         id: "q1",
@@ -483,6 +491,7 @@ export const courseModules: CourseModule[] = [
       },
     ],
   },
+  ...(academyModules as CourseModule[]),
 ];
 
 export function getCourseModule(id: string): CourseModule | undefined {
