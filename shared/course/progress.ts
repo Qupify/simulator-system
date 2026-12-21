@@ -80,12 +80,17 @@ export function coursePieces(seen: ReadonlySet<string>, quizzes: readonly Course
   return pieces;
 }
 
+export function courseAudioUrl(module: CourseModule, screenId: string): string {
+  if (module.audio === "tts") return `/api/course/modules/${module.id}/audio?screen=${encodeURIComponent(screenId)}`;
+  return `/course/audio/${screenId}.mp3`;
+}
+
 export type PublicCourse = ReturnType<typeof presentCourse>;
 
 export function presentCourse(
   seen: ReadonlySet<string>,
   quizzes: readonly CourseQuizAttempt[],
-  lastSlideId: string | null = null,
+  lastSlideId: string | null | Readonly<Record<string, string | null>> = null,
 ) {
   return {
     modules: courseModules.map((module) => {
@@ -93,6 +98,7 @@ export function presentCourse(
       const best = attempts.reduce((max, row) => Math.max(max, row.score), -1);
       const latest = attempts.slice().sort((a, b) => a.at.localeCompare(b.at)).at(-1) ?? null;
       const screens = courseScreens(module);
+      const resumeId = typeof lastSlideId === "string" || lastSlideId === null ? lastSlideId : (lastSlideId[module.id] ?? null);
       return {
         id: module.id,
         title: module.title,
@@ -101,21 +107,21 @@ export function presentCourse(
         minutes: module.minutes,
         passCorrect: module.passCorrect,
         quizIntro: module.quizIntro,
-        sections: COURSE_SECTIONS.map((section) => ({ id: section.id, name: section.name })),
-        lastSlideId: lastSlideId && screens.some((screen) => screen.id === lastSlideId) ? lastSlideId : screens.find((screen) => seen.has(screen.id))?.id ?? null,
+        sections: (module.sections ?? COURSE_SECTIONS).map((section) => ({ id: section.id, name: section.name })),
+        lastSlideId: resumeId && screens.some((screen) => screen.id === resumeId) ? resumeId : screens.find((screen) => seen.has(screen.id))?.id ?? null,
         screens: screens.map((screen) => ({
           id: screen.id,
           title: screen.title,
           label: screen.label ?? screen.title,
           sec: screen.sec,
           transcript: screen.transcript,
-          audio: screen.audio ? `/course/audio/${screen.id}.mp3` : null,
+          audio: screen.audio ? courseAudioUrl(module, screen.id) : null,
           seen: seen.has(screen.id),
         })),
         quizNarration: module.quizNarration.map((clip) => ({
           id: clip.id,
           transcript: clip.transcript,
-          audio: clip.audio ? `/course/audio/${clip.id}.mp3` : null,
+          audio: clip.audio ? courseAudioUrl(module, clip.id) : null,
         })),
         quiz: {
           questions: module.quiz.map((question) => ({
@@ -151,7 +157,7 @@ export function presentCourse(
             id: slide.id,
             title: slide.title,
             transcript: slide.transcript,
-            audio: slide.audio ? `/course/audio/${slide.id}.mp3` : null,
+            audio: slide.audio ? courseAudioUrl(module, slide.id) : null,
             seen: seen.has(slide.id),
           })),
         })),

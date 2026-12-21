@@ -7,6 +7,8 @@ import { inboundHvac } from "./inbound-hvac.ts";
 import { objectionInfo } from "./objection-info.ts";
 import { objectionPartner } from "./objection-partner.ts";
 import { objectionPrice } from "./objection-price.ts";
+import { nepqCloseHigh } from "./nepq-close-high.ts";
+import { nepqCloseLow } from "./nepq-close-low.ts";
 import { nepqWebinar } from "./nepq-webinar.ts";
 import { objectionWebguy } from "./objection-webguy.ts";
 
@@ -22,6 +24,8 @@ export const scenarios: Scenario[] = [
   objectionPartner,
   closeFitness,
   nepqWebinar,
+  nepqCloseLow,
+  nepqCloseHigh,
 ];
 
 export function getScenario(id: string): Scenario | undefined {

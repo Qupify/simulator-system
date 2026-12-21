@@ -10,7 +10,22 @@ function tune(audio: HTMLAudioElement, rate: number) {
   audio.playbackRate = rate;
 }
 
-export function useCourseNarration(screenId: string, audioSrc: string | null, transcript: string) {
+const clipCache = new Map<string, string>();
+
+async function resolveClip(src: string): Promise<string> {
+  if (!src.startsWith("/api/")) return src;
+  const cached = clipCache.get(src);
+  if (cached) return cached;
+  const response = await fetch(src, { method: "POST", credentials: "same-origin" });
+  if (!response.ok) throw new Error("tts");
+  const blob = await response.blob();
+  if (blob.size < 32) throw new Error("tts");
+  const url = URL.createObjectURL(blob);
+  clipCache.set(src, url);
+  return url;
+}
+
+export function useCourseNarration(screenId: string, audioSrc: string | null, transcript: string, prefetchSrc: string | null = null) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tokenRef = useRef(0);
   const armedRef = useRef(false);
@@ -54,8 +69,18 @@ export function useCourseNarration(screenId: string, audioSrc: string | null, tr
   async function playFile(src: string, token: number, fromStart: boolean) {
     const audio = audioRef.current ?? new Audio();
     audioRef.current = audio;
-    if (audio.src !== new URL(src, window.location.origin).href) {
-      audio.src = src;
+    let playable = src;
+    try {
+      playable = await resolveClip(src);
+    } catch {
+      if (tokenRef.current !== token) return;
+      modeRef.current = "tts";
+      speak(transcript, token);
+      return;
+    }
+    if (tokenRef.current !== token) return;
+    if (audio.src !== new URL(playable, window.location.origin).href) {
+      audio.src = playable;
     }
     if (fromStart) audio.currentTime = 0;
     tune(audio, rateRef.current);
@@ -97,13 +122,14 @@ export function useCourseNarration(screenId: string, audioSrc: string | null, tr
     setStatus("idle");
     const audio = audioRef.current ?? new Audio();
     audioRef.current = audio;
-    if (audioSrc) {
+    if (audioSrc && !audioSrc.startsWith("/api/")) {
       audio.src = audioSrc;
       audio.load();
       tune(audio, rateRef.current);
     } else {
       audio.removeAttribute("src");
     }
+    if (prefetchSrc) void resolveClip(prefetchSrc).catch(() => undefined);
     if (armedRef.current && autoRef.current && (audioSrc || transcript)) {
       void start(true);
     }

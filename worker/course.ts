@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import { decodeAudio } from "../shared/audio.ts";
 import { findCourseNarration, findCourseSlide, getCourseModule } from "../shared/course/modules.ts";
+import { courseAudioCacheKey, courseNarrationText } from "../shared/course/audio.ts";
 import { gradeCourseQuiz, presentCourse, type CourseQuizAttempt } from "../shared/course/progress.ts";
 import type { TraineeRole } from "../shared/roles.ts";
 import { openProspectVoice } from "./ai.ts";
@@ -12,15 +13,6 @@ type AppEnv = {
 };
 
 const VOICE = "@cf/deepgram/aura-2-en:asteria";
-
-async function courseAudioCacheKey(requestUrl: string, text: string): Promise<string> {
-  const url = new URL(requestUrl);
-  url.searchParams.delete("v");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`course-1\n${VOICE}\n${text}`));
-  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 12);
-  url.searchParams.set("v", `1-${hex}`);
-  return url.toString();
-}
 
 function parseIndexList(raw: string | null): number[] {
   if (!raw) return [];
@@ -48,9 +40,9 @@ async function loadCourseState(db: D1Database, traineeId: string) {
         wrong_json: string | null;
         created_at: string;
       }>(),
-    db.prepare("SELECT last_slide_id FROM course_module_state WHERE trainee_id = ? ORDER BY updated_at DESC LIMIT 1")
+    db.prepare("SELECT module_id, last_slide_id FROM course_module_state WHERE trainee_id = ?")
       .bind(traineeId)
-      .first<{ last_slide_id: string }>(),
+      .all<{ module_id: string; last_slide_id: string }>(),
   ]);
   const attempts: CourseQuizAttempt[] = quizzes.results.map((row) => ({
     moduleId: row.module_id,
@@ -61,11 +53,12 @@ async function loadCourseState(db: D1Database, traineeId: string) {
     answers: parseIndexList(row.answers_json),
     wrong: parseIndexList(row.wrong_json),
   }));
-  const latestSeen = slides.results.slice().sort((a, b) => a.seen_at.localeCompare(b.seen_at)).at(-1)?.slide_id ?? null;
+  const lastByModule: Record<string, string> = {};
+  for (const row of state.results) lastByModule[row.module_id] = row.last_slide_id;
   return {
     seen: new Set(slides.results.map((row) => row.slide_id)),
     quizzes: attempts,
-    lastSlideId: state?.last_slide_id ?? latestSeen,
+    lastByModule,
   };
 }
 
@@ -84,7 +77,7 @@ export function registerCourse(app: Hono<AppEnv>) {
   app.get("/api/course", async (c) => {
     try {
       const state = await loadCourseState(c.env.DB, c.get("trainee").id);
-      return c.json(presentCourse(state.seen, state.quizzes, state.lastSlideId));
+      return c.json(presentCourse(state.seen, state.quizzes, state.lastByModule));
     } catch (error) {
       dbFailure(error);
     }
@@ -145,7 +138,37 @@ export function registerCourse(app: Hono<AppEnv>) {
       if (!found || !found.transcript.trim()) throw new HttpError(404, "That narration is not in the course.");
       if (!c.env.AI) throw new HttpError(503, "Voice instructions are off in this environment.");
       const spoken = found.transcript.trim().slice(0, 900);
-      const cacheKey = new Request(await courseAudioCacheKey(c.req.url, spoken), { method: "GET" });
+      const cacheKey = new Request(await courseAudioCacheKey(c.req.url, spoken, VOICE), { method: "GET" });
+      const cache = caches.default;
+      const hit = await cache.match(cacheKey).catch(() => undefined);
+      if (hit) return hit;
+      let audio: ReadableStream<Uint8Array> | Uint8Array;
+      try {
+        audio = await openProspectVoice(c.env.AI, spoken, 900);
+      } catch (error) {
+        if (error instanceof Error && error.message === "prospect_voice_unavailable") {
+          throw new HttpError(503, "Voice instructions are unavailable. The browser will read this step.");
+        }
+        throw error;
+      }
+      const bytes = audio instanceof ReadableStream ? await decodeAudio(audio) : audio;
+      if (!bytes || bytes.byteLength < 32) throw new HttpError(503, "Voice instructions are unavailable. The browser will read this step.");
+      const response = new Response(bytes, {
+        headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=604800" },
+      });
+      c.executionCtx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => undefined));
+      return response;
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
+  app.post("/api/course/modules/:moduleId/audio", async (c) => {
+    try {
+      const spoken = courseNarrationText(c.req.param("moduleId"), c.req.query("screen") ?? "");
+      if (!spoken) throw new HttpError(404, "That narration is not in the course.");
+      if (!c.env.AI) throw new HttpError(503, "Voice instructions are off in this environment.");
+      const cacheKey = new Request(await courseAudioCacheKey(c.req.url, spoken, VOICE), { method: "GET" });
       const cache = caches.default;
       const hit = await cache.match(cacheKey).catch(() => undefined);
       if (hit) return hit;
