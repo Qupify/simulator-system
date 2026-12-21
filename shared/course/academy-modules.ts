@@ -1,4 +1,6 @@
-/** LP7 Sales Academy Modules 2–4. Assessment answer indexes stay on the server. */
+/** LP7 Sales Academy Modules 2–5. Assessment answer indexes stay on the server. */
+
+import { hrisModule } from "./hris-module.ts";
 
 type CourseSlide = {
   id: string;
@@ -477,4 +479,5 @@ export const academyModules = [
     ],
     quiz: m4Quiz,
   },
+  hrisModule,
 ];

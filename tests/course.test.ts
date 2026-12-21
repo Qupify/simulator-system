@@ -22,14 +22,15 @@ const courseModule = courseModules[0];
 
 test("the sales academy module has every lesson, 36 screens, and assessment question", () => {
   assert.ok(courseModule);
-  assert.equal(courseModules.length, 4);
+  assert.equal(courseModules.length, 5);
   assert.equal(courseModules[1]?.id, "tfp-m2");
   assert.equal(courseModules[2]?.id, "coaches-m3");
   assert.equal(courseModules[3]?.id, "nepq-m4");
+  assert.equal(courseModules[4]?.id, "hris-m5");
   assert.equal(courseModule.id, "nepq-m1");
   assert.equal(courseModule.lessons.length, 8);
   assert.equal(courseModule.lessons.length, 8);
-  assert.equal(courseLessonCount(), 32);
+  assert.equal(courseLessonCount(), 40);
   assert.equal(courseScreenCount(), 36);
   assert.equal(courseModule.quiz.length, 10);
   assert.equal(courseModule.passCorrect, 8);
@@ -125,11 +126,11 @@ test("the assessment is graded on the server and hidden from the course payload"
   assert.equal("answer" in (quiz[0] ?? {}), false);
   assert.equal(presented.modules[0]?.quiz.passed, false);
   assert.equal(presented.modules[0]?.screens.length, 36);
-  assert.equal(presented.modules.length, 4);
+  assert.equal(presented.modules.length, 5);
   assert.equal(JSON.stringify(presented).includes('"answer"'), false);
   for (const academy of courseModules.slice(1)) {
     const key = academy.quiz.map((question) => "ABCD"[question.answer]).join("");
-    const expected = academy.id === "tfp-m2" ? "BDCCABDACB" : academy.id === "coaches-m3" ? "BDACDBCABC" : "BBCDACABDC";
+    const expected = academy.id === "tfp-m2" ? "BDCCABDACB" : academy.id === "coaches-m3" ? "BDACDBCABC" : academy.id === "nepq-m4" ? "BBCDACABDC" : "BACDBACBDA";
     assert.equal(key, expected);
     assert.equal(gradeCourseQuiz(academy, academy.quiz.map((question) => question.answer)).passed, true);
     const shown = presented.modules.find((item) => item.id === academy.id);

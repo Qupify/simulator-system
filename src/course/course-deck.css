@@ -371,7 +371,7 @@
 .lp7-course a.btn { text-decoration: none; }
 .lp7-course .practice-link { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
 .lp7-course.course-hub { height: auto; min-height: calc(100dvh - 7.5rem); }
-.lp7-course .hub-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.lp7-course .hub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .lp7-course .hub-card { display: flex; flex-direction: column; gap: 8px; background: var(--sand); border-radius: var(--radius); padding: 18px; color: inherit; text-decoration: none; box-shadow: var(--shadow); min-height: 100%; }
 .lp7-course .hub-card .btn { margin-top: auto; align-self: flex-start; }
 .lp7-course .hub-card h2 { font-family: var(--serif); margin: 0; font-size: 24px; color: var(--dark); }
@@ -382,8 +382,25 @@
 .lp7-course .deck-table th, .lp7-course .deck-table td { border-bottom: 1px solid rgba(156,122,52,.28); padding: 10px 12px; text-align: left; vertical-align: top; }
 .lp7-course .deck-table th { background: var(--dark2); color: #fff; font-weight: 700; }
 .lp7-course .deck-table tr:nth-child(even) td { background: var(--sand); }
+@media (max-width: 980px) {
+  .lp7-course .hub-grid { grid-template-columns: repeat(2, 1fr); }
+}
 @media (max-width: 760px) {
   .lp7-course .hub-grid { grid-template-columns: 1fr; }
+}
+.lp7-course .hris-shot { margin: 0; background: #fff; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid rgba(156,122,52,.28); }
+.lp7-course .hris-shot img { display: block; width: 100%; height: auto; }
+.lp7-course .hris-shot figcaption { padding: 10px 14px; font-size: 13px; color: var(--grey); background: var(--sand); }
+.lp7-course .hris-pipeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.lp7-course .hris-stage { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; background: var(--sand); border: 2px solid transparent; border-radius: 12px; padding: 14px; min-height: 110px; }
+.lp7-course .hris-stage.on { border-color: var(--green); background: #E5EFD9; }
+.lp7-course .hris-stage b { font-size: 14px; }
+.lp7-course .hris-check { align-items: flex-start; }
+.lp7-course .hris-check b { display: block; }
+.lp7-course .hris-check small { display: inline-block; margin: 2px 0 4px; color: var(--bronze); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; font-size: 11px; }
+.lp7-course .hris-check span span { display: block; font-weight: 500; }
+@media (max-width: 760px) {
+  .lp7-course .hris-pipeline { grid-template-columns: 1fr 1fr; }
 }
 .lp7-course .flow-open { margin-top: 16px; }
 .lp7-course .st[aria-expanded="true"] .chev { background: var(--green); }
