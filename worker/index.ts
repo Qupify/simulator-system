@@ -26,6 +26,7 @@ import { takeSentences } from "../shared/voice.ts";
 import { HttpError, cleanName, dbFailure, readObject } from "./http.ts";
 import { liveMissionsForModule } from "../shared/live/missions.ts";
 import { getMission } from "../shared/sandbox/missions.ts";
+import { registerAcademy } from "./academy.ts";
 import { registerCourse } from "./course.ts";
 import { registerLive, liveMissionTitle } from "./live.ts";
 import { registerProgress } from "./progress.ts";
@@ -928,6 +929,7 @@ app.get("/api/team/:id", async (c) => {
 registerSandbox(app);
 registerLive(app);
 registerCourse(app);
+registerAcademy(app);
 registerProgress(app);
 
 function publicMissionTitle(id: string): string {

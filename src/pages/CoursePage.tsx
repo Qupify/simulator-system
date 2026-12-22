@@ -156,6 +156,7 @@ function CourseHub() {
         <div className="screen">
           <div className="kicker">LP7 SALES ACADEMY</div>
           <h1 className="title">Five modules. Pick up where you left off.</h1>
+          <p className="lead">Slide Decks & Onboarding (Modules 1–5)</p>
           <div className="hub-grid">
             {data.modules.map((courseModule, index) => {
               const seen = courseModule.screens.filter((screen) => screen.seen).length;
@@ -174,6 +175,14 @@ function CourseHub() {
                 </Link>
               );
             })}
+          </div>
+          <div className="academy-hub-callout card">
+            <div className="kicker">Rep Academy Tracks (F1–T3)</div>
+            <h2>LP7 & TFP Rep Academy</h2>
+            <p>Shared foundations plus LP7 and TFP tracks: 8 courses, lesson quizzes, a 25-question Final Exam, and the Role-Play Certification Scorecard.</p>
+            <Link className="btn gold" to="/course/academy" data-testid="open-rep-academy">
+              Open Rep Academy →
+            </Link>
           </div>
         </div>
       </main>
