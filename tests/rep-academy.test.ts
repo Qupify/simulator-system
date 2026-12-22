@@ -5,17 +5,22 @@ import { courseModules } from "../shared/course/modules.ts";
 import {
   ACADEMY_EXAM_SIZE,
   academyCourses,
+  academyExamModuleId,
   academyLessonCount,
   academyLessonsForTrack,
   academyNarrationChunks,
   academyNarrationText,
+  academyPassCount,
   academyPassed,
+  academyQuizModuleId,
+  academySlideId,
   examQuestionsForTrack,
   getAcademyLesson,
   gradeAcademyQuiz,
   presentAcademy,
   presentAcademyLesson,
   scorecardBand,
+  type AcademyQuizAttempt,
 } from "../shared/course/rep-academy.ts";
 
 const emptyState = {
@@ -148,6 +153,111 @@ test("the Final Exam is 25 track-aware questions with an 80% pass mark", () => {
   const locked = presentAcademy(emptyState);
   assert.equal(locked.exam.unlocked, false);
   assert.equal(locked.exam.size, 25);
+});
+
+function quizAttempt(
+  moduleId: string,
+  score: number,
+  total: number,
+  passed: boolean,
+  at: string,
+): AcademyQuizAttempt {
+  return { moduleId, score, total, passed, at };
+}
+
+test("a failed lesson quiz retry that later passes counts as passed with the passing score", () => {
+  const lesson = getAcademyLesson("f4a");
+  assert.ok(lesson);
+  const total = lesson.quiz.length;
+  const failScore = academyPassCount(total) - 1;
+  const passScore = academyPassCount(total);
+  assert.equal(academyPassed(failScore, total), false);
+  assert.equal(academyPassed(passScore, total), true);
+
+  const state = {
+    ...emptyState,
+    seen: new Set([academySlideId(lesson.id)]),
+    quizzes: [
+      quizAttempt(academyQuizModuleId(lesson.id), failScore, total, false, "2026-12-01T00:00:00.000Z"),
+      quizAttempt(academyQuizModuleId(lesson.id), passScore, total, true, "2026-12-02T00:00:00.000Z"),
+    ],
+  };
+
+  const homeLesson = presentAcademy(state)
+    .courses.flatMap((course) => course.lessons)
+    .find((item) => item.id === lesson.id);
+  assert.ok(homeLesson);
+  assert.equal(homeLesson.quiz.passed, true);
+  assert.equal(homeLesson.quiz.best, passScore);
+  assert.equal(homeLesson.quiz.attempts, 2);
+
+  const lessonView = presentAcademyLesson(lesson.id, state);
+  assert.ok(lessonView);
+  assert.equal(lessonView.quiz.passed, true);
+  assert.equal(lessonView.quiz.best, passScore);
+});
+
+test("a later lower quiz retry does not undo a previous pass or replace the best score", () => {
+  const lesson = getAcademyLesson("f4a");
+  assert.ok(lesson);
+  const total = lesson.quiz.length;
+  const passScore = total;
+  const failScore = academyPassCount(total) - 1;
+  const state = {
+    ...emptyState,
+    seen: new Set([academySlideId(lesson.id)]),
+    quizzes: [
+      quizAttempt(academyQuizModuleId(lesson.id), passScore, total, true, "2026-12-01T00:00:00.000Z"),
+      quizAttempt(academyQuizModuleId(lesson.id), failScore, total, false, "2026-12-02T00:00:00.000Z"),
+    ],
+  };
+  const homeLesson = presentAcademy(state)
+    .courses.flatMap((course) => course.lessons)
+    .find((item) => item.id === lesson.id);
+  assert.ok(homeLesson);
+  assert.equal(homeLesson.quiz.passed, true);
+  assert.equal(homeLesson.quiz.best, passScore);
+});
+
+test("passing every track lesson, including via retries, unlocks the Final Exam", () => {
+  const track = "tfp" as const;
+  const lessons = academyLessonsForTrack(track);
+  assert.ok(lessons.length > 0);
+  const quizzes = lessons.flatMap((lesson) => {
+    const total = lesson.quiz.length;
+    const passScore = academyPassCount(total);
+    return [
+      quizAttempt(academyQuizModuleId(lesson.id), Math.max(0, passScore - 1), total, false, "2026-12-01T00:00:00.000Z"),
+      quizAttempt(academyQuizModuleId(lesson.id), passScore, total, true, "2026-12-02T00:00:00.000Z"),
+    ];
+  });
+  const home = presentAcademy({
+    ...emptyState,
+    track,
+    seen: new Set(lessons.map((lesson) => academySlideId(lesson.id))),
+    quizzes,
+  });
+  assert.equal(home.progress.lessonsDone, lessons.length);
+  assert.equal(home.progress.lessonsTotal, lessons.length);
+  assert.equal(home.exam.unlocked, true);
+  assert.equal(home.nextLesson, null);
+});
+
+test("a failed Final Exam retry that later passes keeps the passing best score", () => {
+  const track = "both" as const;
+  const failScore = academyPassCount(ACADEMY_EXAM_SIZE) - 1;
+  const passScore = academyPassCount(ACADEMY_EXAM_SIZE);
+  const home = presentAcademy({
+    ...emptyState,
+    track,
+    quizzes: [
+      quizAttempt(academyExamModuleId(track), failScore, ACADEMY_EXAM_SIZE, false, "2026-12-01T00:00:00.000Z"),
+      quizAttempt(academyExamModuleId(track), passScore, ACADEMY_EXAM_SIZE, true, "2026-12-02T00:00:00.000Z"),
+    ],
+  });
+  assert.equal(home.exam.best, passScore);
+  assert.equal(home.exam.passed, true);
+  assert.equal(home.exam.attempts, 2);
 });
 
 test("the role-play scorecard uses 8 criteria, 24 points, and pass/review/retake bands", () => {
