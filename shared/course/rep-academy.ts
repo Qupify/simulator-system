@@ -356,9 +356,25 @@ export type AcademyProgressState = {
 };
 
 function bestAttempt(attempts: readonly AcademyQuizAttempt[], moduleId: string): AcademyQuizAttempt | null {
-  const rows = attempts.filter((row) => row.moduleId === moduleId);
-  if (rows.length === 0) return null;
-  return rows.slice().sort((a, b) => b.score - a.score || a.at.localeCompare(b.at)).at(-1) ?? null;
+  let best: AcademyQuizAttempt | null = null;
+  for (const row of attempts) {
+    if (row.moduleId !== moduleId) continue;
+    if (!best) {
+      best = row;
+      continue;
+    }
+    if (row.score > best.score) {
+      best = row;
+      continue;
+    }
+    if (row.score < best.score) continue;
+    if (row.passed !== best.passed) {
+      if (row.passed) best = row;
+      continue;
+    }
+    if (row.at.localeCompare(best.at) > 0) best = row;
+  }
+  return best;
 }
 
 export function presentAcademy(state: AcademyProgressState) {
