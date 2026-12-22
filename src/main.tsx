@@ -5,6 +5,7 @@ import { App } from "./App.tsx";
 import { AuthProvider } from "./auth.tsx";
 import "./styles.css";
 import "./course/course-deck.css";
+import "./live/live.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element missing.");

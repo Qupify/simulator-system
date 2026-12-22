@@ -1,16 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api.ts";
+import { missionSpeechParts } from "../../shared/live/speech.ts";
 import {
-  missionSpeechParts,
-  parseSpeechRate,
-  SPEECH_RATE_KEY,
-  SPEECH_RATES,
-  speechRateLabel,
-  shouldRetryMissionAudio,
-  type SpeechPart,
-} from "../../shared/live/speech.ts";
+  applyCopy,
+  applyHotspotHit,
+  applyHotspotMiss,
+  applyMicro,
+  applyReadiness,
+  getMissionPractice,
+  missionHotspotKeys,
+  practiceAccuracy,
+  practicePercent,
+  shotHotspotKeys,
+  type CopyChip,
+} from "../../shared/live/practice.ts";
+import { LIVE_AUTO_CHECK_MS, allRadarVerified, nextLiveMissionId, radarItemsForMission } from "../../shared/live/radar.ts";
 import { ErrorNote, Loading } from "../ui.tsx";
+import { CopyChips } from "../live/CopyChips.tsx";
+import { HotspotStage } from "../live/HotspotStage.tsx";
+import { LiveRadar } from "../live/LiveRadar.tsx";
+import { MissionHud, StepStepper } from "../live/MissionHud.tsx";
+import { NarrationControls, useMissionNarration } from "../live/narration.tsx";
+import { formatElapsed, readPracticeProgress, writePracticeProgress } from "../live/practiceStore.ts";
+import { MicroPromptCard, ReadinessCheck } from "../live/ReadinessCheck.tsx";
 
 type GuideImage = { url: string; caption: string; steps: number[]; partial?: boolean };
 
@@ -55,7 +68,7 @@ export function LiveHome() {
         <p className="eyebrow">Live GHL · {status.accountName}{roleLabel ? ` · ${roleLabel}` : ""}</p>
         <h1>Practice in the real sub-account.</h1>
         <p className="lede">
-          Missions open LP7 Demo. You do the work there. The simulator only reads back what you created with your own marker.
+          Click through each screenshot here, then do the same move in LP7 Demo. The simulator only reads back what you created with your own marker.
         </p>
       </header>
       <aside className="live-warn">
@@ -102,6 +115,7 @@ export function LiveHome() {
 export function LiveMissionPage() {
   const { missionId } = useParams();
   const [mission, setMission] = useState<LiveMission | null>(null);
+  const [catalogIds, setCatalogIds] = useState<string[]>([]);
   const [adminOnly, setAdminOnly] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [attemptId, setAttemptId] = useState("");
@@ -112,16 +126,37 @@ export function LiveMissionPage() {
   const narration = useMissionNarration(missionId ?? "", mission ? missionSpeechParts(mission) : []);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [activeStep, setActiveStep] = useState(0);
+  const [viewMode, setViewMode] = useState<"practice" | "reference">("practice");
+  const [hintOn, setHintOn] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const [microPick, setMicroPick] = useState<number | null>(null);
+  const [autoOn, setAutoOn] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const [progress, setProgress] = useState(() => readPracticeProgress(missionId ?? ""));
+  const [advanceAfterHit, setAdvanceAfterHit] = useState(false);
+  const checkLock = useRef(false);
+  const checkRef = useRef<(silent?: boolean) => Promise<void>>(async () => undefined);
+  const practice = mission ? getMissionPractice(mission.id) : undefined;
 
   useEffect(() => {
     if (!missionId) return;
+    setProgress(readPracticeProgress(missionId));
+    setActiveStep(0);
+    setViewMode("practice");
+    setHintOn(false);
+    setMicroPick(null);
     Promise.all([
       api<{ enabled: boolean }>("/api/live/status"),
       api<{ mission: LiveMission }>(`/api/live/missions/${missionId}`),
+      api<Catalog>("/api/live/missions"),
     ])
-      .then(([status, payload]) => {
+      .then(([status, payload, catalog]) => {
         setEnabled(status.enabled);
         setMission(payload.mission);
+        setCatalogIds(catalog.missions.map((item) => item.id));
       })
       .catch((caught: unknown) => {
         if (caught instanceof ApiError && caught.status === 403) {
@@ -131,6 +166,57 @@ export function LiveMissionPage() {
         setError(caught instanceof Error ? caught.message : "Could not open that mission.");
       });
   }, [missionId]);
+
+  useEffect(() => {
+    if (!missionId) return;
+    writePracticeProgress(missionId, progress);
+  }, [missionId, progress]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const shotsForStep = useMemo(() => {
+    if (!mission) return [];
+    const images = mission.images ?? [];
+    for (let index = activeStep; index >= 0; index -= 1) {
+      const matched = images.filter((image) => image.steps.includes(index + 1));
+      if (matched.length > 0) return matched;
+    }
+    return images.slice(0, 1);
+  }, [mission, activeStep]);
+
+  const stepPracticeDone = useMemo(() => {
+    if (!mission || !practice) return mission?.steps.map(() => true) ?? [];
+    return mission.steps.map((_, index) => {
+      const images = (mission.images ?? []).filter((image) => image.steps.includes(index + 1));
+      if (images.length === 0) return true;
+      return images.every((image) => {
+        const shot = practice.shots.find((item) => item.url === image.url);
+        if (!shot) return true;
+        return shotHotspotKeys(shot).every((key) => progress.completed.includes(key));
+      });
+    });
+  }, [mission, practice, progress.completed]);
+
+  const stepDone = useMemo(() => {
+    if (!mission) return [];
+    return mission.steps.map((_, index) => {
+      const images = (mission.images ?? []).filter((image) => image.steps.includes(index + 1));
+      if (images.length === 0) return index < activeStep;
+      return stepPracticeDone[index] === true;
+    });
+  }, [mission, stepPracticeDone, activeStep]);
+
+  const unlocked = useMemo(() => {
+    let last = 0;
+    for (let index = 0; index < stepPracticeDone.length; index += 1) {
+      if (!stepPracticeDone[index]) break;
+      last = Math.min(index + 1, stepPracticeDone.length - 1);
+    }
+    return last;
+  }, [stepPracticeDone]);
 
   async function start() {
     setPending(true);
@@ -150,9 +236,11 @@ export function LiveMissionPage() {
     }
   }
 
-  async function check() {
-    if (!mission || !attemptId) return;
-    setPending(true);
+  async function check(silent = false) {
+    if (!mission || !attemptId || checkLock.current) return;
+    checkLock.current = true;
+    if (!silent) setPending(true);
+    setChecking(true);
     setError("");
     try {
       const path =
@@ -163,8 +251,47 @@ export function LiveMissionPage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not check.");
     } finally {
-      setPending(false);
+      checkLock.current = false;
+      setChecking(false);
+      if (!silent) setPending(false);
     }
+  }
+
+  checkRef.current = check;
+
+  useEffect(() => {
+    if (!mission || mission.mode !== "api" || !attemptId || !enabled || !autoOn || paused) return;
+    if (result && allRadarVerified(radarItemsForMission(mission), result.checks)) return;
+    const timer = window.setInterval(() => {
+      void checkRef.current(true);
+    }, LIVE_AUTO_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [mission, attemptId, enabled, autoOn, paused, result]);
+
+  function handleHit(key: string) {
+    setProgress((current) => applyHotspotHit(current, key));
+    setHintOn(false);
+    setFlash(true);
+    setAdvanceAfterHit(true);
+    window.setTimeout(() => setFlash(false), 700);
+  }
+
+  useEffect(() => {
+    if (!advanceAfterHit || !mission || !stepPracticeDone[activeStep]) return;
+    if (activeStep >= mission.steps.length - 1) {
+      setAdvanceAfterHit(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAdvanceAfterHit(false);
+      setActiveStep((step) => step + 1);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [advanceAfterHit, mission, stepPracticeDone, activeStep]);
+
+  function handleCopy(chip: CopyChip, value: string) {
+    void navigator.clipboard?.writeText(value);
+    setProgress((current) => applyCopy(current, chip.id));
   }
 
   if (adminOnly) {
@@ -185,17 +312,26 @@ export function LiveMissionPage() {
   if (error && !mission) return <ErrorNote message={error} />;
   if (!mission) return <Loading />;
 
+  const radarItems = radarItemsForMission(mission);
+  const passed = result?.status === "passed";
+  const nextId = nextLiveMissionId(mission.id, catalogIds);
+  const elapsedMs = now - progress.startedAt;
+  const accuracy = practiceAccuracy(progress.hits, progress.misses);
+  const percent = practice ? practicePercent(practice, progress) : 0;
+  const currentImages = shotsForStep;
+
   return (
-    <div className="stack">
+    <div className="stack live-mission">
       <p className="eyebrow">
         <Link to="/live">Live GHL</Link> · {mission.area}
       </p>
-      <header className="hero">
+      <header className="hero live-hero">
         <span className={mission.mode === "api" ? "pill level-core" : "pill"}>{mission.mode === "api" ? "API check" : "Self-check"}</span>
         <h1>{mission.title}</h1>
         <p className="lede">{mission.summary}</p>
-        <NarrationControls narration={narration} />
       </header>
+      <MissionHud practicePercent={percent} xp={progress.xp} streak={progress.streak} elapsedMs={elapsedMs} url={mission.url} />
+      <StepStepper steps={mission.steps} active={activeStep} unlocked={Math.max(unlocked, activeStep)} done={stepDone} onSelect={setActiveStep} />
       <aside className={`live-warn${narration.active === "warning" ? " speaking" : ""}`} id="live-step-warning">
         {mission.warning}
       </aside>
@@ -205,41 +341,85 @@ export function LiveMissionPage() {
           <p>No private integration token is configured, so this attempt cannot be read back from HighLevel.</p>
         </aside>
       )}
-      <ol className="timeline">
-        {mission.steps.map((step, index) => {
-          const shots = (mission.images ?? []).filter((image) => image.steps[0] === index + 1);
+      <section className="sheet active-step" id={`live-step-${activeStep + 1}`}>
+        <div className="active-step-head">
+          <div>
+            <p className="eyebrow">Step {activeStep + 1} of {mission.steps.length}</p>
+            <h2>{mission.steps[activeStep]}</h2>
+          </div>
+          <button
+            type="button"
+            className="text-button step-speak"
+            aria-label={`Play step ${activeStep + 1}`}
+            onClick={() => narration.playOne(String(activeStep + 1))}
+          >
+            Play step
+          </button>
+        </div>
+        <NarrationControls narration={narration} compact />
+        <div className="practice-modes" role="group" aria-label="Screenshot mode">
+          <button type="button" className={viewMode === "practice" ? "btn" : "btn secondary"} onClick={() => setViewMode("practice")}>
+            Try it here
+          </button>
+          <button type="button" className={viewMode === "reference" ? "btn" : "btn secondary"} onClick={() => setViewMode("reference")}>
+            Reference view
+          </button>
+          {viewMode === "practice" ? (
+            <button type="button" className="btn secondary" data-testid="show-hint" onClick={() => setHintOn(true)}>
+              Show hint
+            </button>
+          ) : null}
+        </div>
+        {currentImages.map((image) => {
+          const shot = practice?.shots.find((item) => item.url === image.url);
+          if (!shot) {
+            return (
+              <figure key={image.url} className="guide-shot">
+                <button type="button" onClick={() => setZoom(image)}>
+                  <img src={image.url} alt={image.caption} loading="lazy" />
+                </button>
+                <figcaption>{image.caption}</figcaption>
+              </figure>
+            );
+          }
           return (
-            <li key={step} id={`live-step-${index + 1}`} className={narration.active === String(index + 1) ? "speaking" : undefined}>
-              <span>{index + 1}</span>
-              <div>
-                <p>
-                  {step}{" "}
-                  <button
-                    type="button"
-                    className="text-button step-speak"
-                    aria-label={`Play step ${index + 1}`}
-                    onClick={() => narration.playOne(String(index + 1))}
-                  >
-                    Play step
-                  </button>
-                </p>
-                {shots.map((image) => (
-                  <figure key={image.url} className="guide-shot">
-                    <button type="button" onClick={() => setZoom(image)}>
-                      <img src={image.url} alt={image.caption} loading="lazy" />
-                    </button>
-                    <figcaption>
-                      {image.caption}
-                      {image.partial ? (
-                        <span className="quiet"> Screenshot shows where to start; the rest of this screen isn't available in LP7 Demo yet.</span>
-                      ) : null}
-                    </figcaption>
-                  </figure>
-                ))}
-              </div>
-            </li>
+            <HotspotStage
+              key={image.url}
+              image={image}
+              shot={shot}
+              mode={viewMode}
+              completed={progress.completed}
+              hintOn={hintOn}
+              flash={flash}
+              onHit={handleHit}
+              onMiss={() => setProgress((current) => applyHotspotMiss(current))}
+            />
           );
         })}
+        {practice ? <CopyChips chips={practice.chips} marker={marker} copied={progress.copied} onCopy={handleCopy} /> : null}
+        {activeStep < mission.steps.length - 1 && stepPracticeDone[activeStep] ? (
+          <button type="button" className="btn secondary" data-testid="continue-step" onClick={() => setActiveStep((step) => step + 1)}>
+            Continue to step {activeStep + 2}
+          </button>
+        ) : null}
+        {practice?.micro ? (
+          <MicroPromptCard
+            prompt={practice.micro}
+            passed={progress.microPassed}
+            picked={microPick}
+            onPick={(index) => {
+              setMicroPick(index);
+              setProgress((current) => applyMicro(current, index === practice.micro!.answer));
+            }}
+          />
+        ) : null}
+      </section>
+      <ol className="sr">
+        {mission.steps.map((step, index) => (
+          <li key={step} id={index === activeStep ? undefined : `live-step-${index + 1}`}>
+            {step}
+          </li>
+        ))}
       </ol>
       {zoom ? (
         <div className="lightbox" role="dialog" aria-modal="true" aria-label={zoom.caption} onClick={() => setZoom(null)}>
@@ -251,11 +431,7 @@ export function LiveMissionPage() {
           <p className="eyebrow">Your marker for this attempt</p>
           <strong>{marker}</strong>
           <p>Put this on the record you create. The check ignores everything else in the account.</p>
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => void navigator.clipboard?.writeText(marker)}
-          >
+          <button type="button" className="btn secondary" onClick={() => void navigator.clipboard?.writeText(marker)}>
             Copy marker
           </button>
         </section>
@@ -270,6 +446,27 @@ export function LiveMissionPage() {
           </button>
         )}
       </div>
+      {practice ? (
+        <ReadinessCheck
+          check={practice.readiness}
+          selected={progress.readinessChoice}
+          onPick={(index) => setProgress((current) => applyReadiness(current, index, index === practice.readiness.answer))}
+        />
+      ) : null}
+      <LiveRadar
+        items={radarItems}
+        checks={result?.checks}
+        checking={checking}
+        started={Boolean(attemptId)}
+        autoOn={autoOn}
+        paused={paused}
+        apiMode={mission.mode === "api"}
+        enabled={enabled}
+        onToggleAuto={() => setAutoOn((value) => !value)}
+        onPause={() => setPaused((value) => !value)}
+        onCheckNow={() => void check()}
+        pending={pending}
+      />
       {mission.mode === "self" && attemptId ? (
         <fieldset className="sheet">
           <legend>Confirm these yourself. HighLevel is not read for this mission.</legend>
@@ -283,291 +480,48 @@ export function LiveMissionPage() {
               {item.label}
             </label>
           ))}
+          <button className="btn" type="button" data-testid="check-live" onClick={() => void check()} disabled={pending}>
+            {pending ? "Checking…" : "Confirm self-check"}
+          </button>
         </fieldset>
-      ) : null}
-      {attemptId ? (
-        <button className="btn" type="button" data-testid="check-live" onClick={() => void check()} disabled={pending}>
-          {pending ? "Checking…" : mission.mode === "api" ? "Check in HighLevel" : "Confirm self-check"}
-        </button>
       ) : null}
       {error ? <ErrorNote message={error} /> : null}
       {result ? (
-        <section className="mission-done" data-testid="live-result">
+        <section className={`mission-done${passed ? " celebrate" : ""}`} data-testid="live-result">
           <p className="eyebrow">{result.mode === "self" ? "Self-check recorded" : "Read from HighLevel"}</p>
           <h2 data-testid="live-score">{result.score}</h2>
+          {passed ? (
+            <div className="celebrate-grid">
+              <p>Badge unlocked · {mission.title}</p>
+              <p>Time {formatElapsed(elapsedMs)}</p>
+              <p>Practice accuracy {accuracy}%</p>
+              <p>{progress.xp} XP · best streak {progress.bestStreak}</p>
+            </div>
+          ) : null}
           <ul>
-            {result.checks.map((check) => (
-              <li key={check.id}>
-                {check.pass ? "Pass" : "Not yet"} · {check.label}. {check.detail}
+            {result.checks.map((checkItem) => (
+              <li key={checkItem.id}>
+                {checkItem.pass ? "Pass" : "Not yet"} · {checkItem.label}. {checkItem.detail}
               </li>
             ))}
           </ul>
-          <Link className="btn secondary" to="/team">
-            Team board
-          </Link>
+          <div className="actions">
+            {passed && nextId ? (
+              <Link className="btn" to={`/live/${nextId}`} data-testid="next-mission">
+                Next mission
+              </Link>
+            ) : null}
+            <Link className="btn secondary" to="/team">
+              Team board
+            </Link>
+          </div>
         </section>
+      ) : null}
+      {practice ? (
+        <p className="quiet">
+          Practice targets {progress.completed.filter((key) => missionHotspotKeys(practice).includes(key)).length} of {missionHotspotKeys(practice).length}
+        </p>
       ) : null}
     </div>
   );
-}
-
-function NarrationControls({ narration }: { narration: Narration }) {
-  const playing = narration.status === "playing";
-  return (
-    <div className="listen-controls" role="group" aria-label="Mission instructions">
-      <button className="btn" type="button" data-testid="listen-instructions" aria-label="Listen to instructions" onClick={() => narration.listen()}>
-        Listen to instructions
-      </button>
-      <button className="btn secondary" type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => narration.playPause()}>
-        {playing ? "Pause" : "Play"}
-      </button>
-      <button className="btn secondary" type="button" aria-label="Stop" onClick={() => narration.stop()}>
-        Stop
-      </button>
-      <button className="btn secondary" type="button" aria-label="Replay" onClick={() => narration.replay()}>
-        Replay
-      </button>
-      <div className="speed-picker" role="group" aria-label="Speaking speed" data-testid="speech-rate">
-        {SPEECH_RATES.map((rate) => (
-          <button
-            key={rate}
-            type="button"
-            className="text-button"
-            aria-pressed={narration.rate === rate}
-            aria-label={rate === 1.15 ? "Normal plus, 1.15 times speed" : `${rate} times speed`}
-            onClick={() => narration.setRate(rate)}
-          >
-            {speechRateLabel(rate)}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-type Narration = ReturnType<typeof useMissionNarration>;
-
-type ReadyClip = { kind: "audio"; blob: Blob } | { kind: "speech" };
-
-function readStoredRate(): number {
-  try {
-    return parseSpeechRate(localStorage.getItem(SPEECH_RATE_KEY));
-  } catch {
-    return parseSpeechRate(null);
-  }
-}
-
-function applyPlaybackRate(audio: HTMLAudioElement, rate: number) {
-  audio.preservesPitch = true;
-  if ("webkitPreservesPitch" in audio) (audio as HTMLAudioElement & { webkitPreservesPitch: boolean }).webkitPreservesPitch = true;
-  audio.playbackRate = rate;
-}
-
-function useMissionNarration(missionId: string, parts: SpeechPart[]) {
-  const partsRef = useRef(parts);
-  partsRef.current = parts;
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const releaseRef = useRef<(() => void) | null>(null);
-  const tokenRef = useRef(0);
-  const aheadRef = useRef<{ step: string; token: number; promise: Promise<ReadyClip> } | null>(null);
-  const [status, setStatus] = useState<"idle" | "playing" | "paused">("idle");
-  const [active, setActive] = useState<string | null>(null);
-  const [rate, setRateState] = useState(readStoredRate);
-  const rateRef = useRef(rate);
-  rateRef.current = rate;
-
-  function halt() {
-    aheadRef.current = null;
-    releaseRef.current?.();
-    releaseRef.current = null;
-    audioRef.current?.pause();
-    audioRef.current = null;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  }
-
-  useEffect(() => {
-    return () => {
-      tokenRef.current += 1;
-      halt();
-    };
-  }, [missionId]);
-
-  useEffect(() => {
-    if (!active || active === "0" || active === "summary") return;
-    document.getElementById(`live-step-${active}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [active]);
-
-  function setRate(next: number) {
-    const parsed = parseSpeechRate(String(next));
-    rateRef.current = parsed;
-    setRateState(parsed);
-    try {
-      localStorage.setItem(SPEECH_RATE_KEY, String(parsed));
-    } catch {
-      /* private mode can refuse storage */
-    }
-    if (audioRef.current) applyPlaybackRate(audioRef.current, parsed);
-  }
-
-  async function loadClip(part: SpeechPart, token: number): Promise<ReadyClip> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (tokenRef.current !== token) return { kind: "speech" };
-      let status = 0;
-      try {
-        const response = await fetch(`/api/live/missions/${missionId}/audio?step=${encodeURIComponent(part.step)}`, {
-          method: "POST",
-          credentials: "same-origin",
-        });
-        status = response.status;
-        if (tokenRef.current !== token) return { kind: "speech" };
-        if (response.ok) {
-          const blob = await response.blob();
-          if (blob.size >= 32) return { kind: "audio", blob };
-          status = 502;
-        }
-      } catch {
-        status = 0;
-      }
-      if (attempt === 0 && shouldRetryMissionAudio(status)) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        continue;
-      }
-      break;
-    }
-    return { kind: "speech" };
-  }
-
-  function queueNext(index: number, token: number, single: boolean) {
-    if (single) return;
-    const next = partsRef.current[index + 1];
-    if (!next) return;
-    if (aheadRef.current?.step === next.step && aheadRef.current.token === token) return;
-    aheadRef.current = { step: next.step, token, promise: loadClip(next, token) };
-  }
-
-  async function takeClip(part: SpeechPart, token: number): Promise<ReadyClip> {
-    const ahead = aheadRef.current;
-    if (ahead && ahead.step === part.step && ahead.token === token) {
-      aheadRef.current = null;
-      return ahead.promise;
-    }
-    return loadClip(part, token);
-  }
-
-  function speak(text: string, token: number) {
-    if (tokenRef.current !== token || !("speechSynthesis" in window)) return Promise.resolve();
-    window.speechSynthesis.cancel();
-    if (tokenRef.current !== token) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = rateRef.current;
-      const finish = () => {
-        releaseRef.current = null;
-        resolve();
-      };
-      releaseRef.current = finish;
-      utterance.onend = finish;
-      utterance.onerror = finish;
-      window.speechSynthesis.speak(utterance);
-    });
-  }
-
-  function playBlob(blob: Blob, token: number) {
-    if (tokenRef.current !== token) return Promise.resolve();
-    const url = URL.createObjectURL(blob);
-    return new Promise<void>((resolve, reject) => {
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      const finish = () => {
-        releaseRef.current = null;
-        URL.revokeObjectURL(url);
-        resolve();
-      };
-      releaseRef.current = finish;
-      audio.onended = finish;
-      audio.onerror = () => {
-        releaseRef.current = null;
-        URL.revokeObjectURL(url);
-        reject(new Error("voice"));
-      };
-      const tune = () => applyPlaybackRate(audio, rateRef.current);
-      tune();
-      audio.onplay = tune;
-      void audio.play().catch(() => reject(new Error("voice")));
-    });
-  }
-
-  async function playPart(part: SpeechPart, token: number, index: number, single: boolean) {
-    if (tokenRef.current !== token) return;
-    setActive(part.step);
-    const pending = takeClip(part, token);
-    queueNext(index, token, single);
-    const clip = await pending;
-    if (tokenRef.current !== token) return;
-    if (clip.kind === "audio") {
-      try {
-        await playBlob(clip.blob, token);
-        return;
-      } catch {
-        if (tokenRef.current !== token) return;
-      }
-    }
-    await speak(part.text, token);
-  }
-
-  async function run(from: number, single: boolean) {
-    const token = ++tokenRef.current;
-    halt();
-    setStatus("playing");
-    const list = partsRef.current;
-    const last = single ? from : list.length - 1;
-    for (let index = from; index <= last; index += 1) {
-      const part = list[index];
-      if (!part || tokenRef.current !== token) return;
-      await playPart(part, token, index, single);
-      if (tokenRef.current !== token) return;
-    }
-    if (tokenRef.current === token) {
-      setStatus("idle");
-      setActive(null);
-    }
-  }
-
-  return {
-    status,
-    active,
-    rate,
-    setRate,
-    listen() {
-      void run(0, false);
-    },
-    playPause() {
-      if (status === "playing") {
-        audioRef.current?.pause();
-        if ("speechSynthesis" in window) window.speechSynthesis.pause();
-        setStatus("paused");
-        return;
-      }
-      if (status === "paused") {
-        if (audioRef.current) void audioRef.current.play();
-        else if ("speechSynthesis" in window) window.speechSynthesis.resume();
-        setStatus("playing");
-        return;
-      }
-      void run(0, false);
-    },
-    stop() {
-      tokenRef.current += 1;
-      halt();
-      setStatus("idle");
-      setActive(null);
-    },
-    replay() {
-      void run(0, false);
-    },
-    playOne(step: string) {
-      const index = partsRef.current.findIndex((part) => part.step === step);
-      if (index >= 0) void run(index, true);
-    },
-  };
 }
