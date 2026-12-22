@@ -1,8 +1,10 @@
-/** On-screen copy for LP7 Sales Academy Modules 2–4. Assessment answer keys are not stored here. */
+/** On-screen copy for LP7 Sales Academy Modules 2–5. Assessment answer keys are not stored here. */
+
+import { HRIS_VIEWS } from "./hris-views.ts";
 
 export type AcademyView = Record<string, unknown> & { kind: string; title: string };
 
-export const ACADEMY_VIEWS: Record<string, AcademyView> = {
+const ACADEMY_VIEWS_M2_M4: Record<string, AcademyView> = {
   "m2-title": {
     "kind": "title",
     "kicker": "LP7 SALES ACADEMY · MODULE 2",
@@ -2208,6 +2210,11 @@ export const ACADEMY_VIEWS: Record<string, AcademyView> = {
     ],
     "next": "Next step: send your scripts, recordings and objection word tracks to your trainer"
   }
+};
+
+export const ACADEMY_VIEWS: Record<string, AcademyView> = {
+  ...ACADEMY_VIEWS_M2_M4,
+  ...HRIS_VIEWS,
 };
 
 export const SAMPLE_CALLS = {

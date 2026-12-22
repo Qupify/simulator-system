@@ -155,7 +155,7 @@ function CourseHub() {
       <main className="deck-stage">
         <div className="screen">
           <div className="kicker">LP7 SALES ACADEMY</div>
-          <h1 className="title">Four modules. Pick up where you left off.</h1>
+          <h1 className="title">Five modules. Pick up where you left off.</h1>
           <div className="hub-grid">
             {data.modules.map((courseModule, index) => {
               const seen = courseModule.screens.filter((screen) => screen.seen).length;

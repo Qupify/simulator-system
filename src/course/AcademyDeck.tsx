@@ -143,7 +143,7 @@ export function AcademyDeck({ module }: { module: AcademyModule }) {
   const last = index === screens.length - 1;
   const gated = Boolean(screen?.id.endsWith("-result") && !quiz.passed);
   const answered = quiz.answers.filter((value) => value !== undefined).length;
-  const moduleNumber = module.id === "tfp-m2" ? 2 : module.id === "coaches-m3" ? 3 : 4;
+  const moduleNumber = module.id === "tfp-m2" ? 2 : module.id === "coaches-m3" ? 3 : module.id === "hris-m5" ? 5 : 4;
 
   function go(next: number) {
     if (next < 0 || next >= screens.length) return;
@@ -190,7 +190,7 @@ export function AcademyDeck({ module }: { module: AcademyModule }) {
         body: JSON.stringify({ answers: quiz.answers }),
       });
       setQuiz((current) => ({ ...current, done: true, score: grade.score, passed: grade.passed || current.passed, wrong: grade.wrong }));
-      goId(`${module.id === "tfp-m2" ? "m2" : module.id === "coaches-m3" ? "m3" : "m4"}-result`);
+      goId(`${module.id === "tfp-m2" ? "m2" : module.id === "coaches-m3" ? "m3" : module.id === "hris-m5" ? "m5" : "m4"}-result`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not score the assessment.");
     }
@@ -198,7 +198,7 @@ export function AcademyDeck({ module }: { module: AcademyModule }) {
 
   if (!screen) return <Loading label="Opening the course…" />;
   const progress = screens.length ? Math.round((seenCount / screens.length) * 100) : 0;
-  const prefix = module.id === "tfp-m2" ? "m2" : module.id === "coaches-m3" ? "m3" : "m4";
+  const prefix = module.id === "tfp-m2" ? "m2" : module.id === "coaches-m3" ? "m3" : module.id === "hris-m5" ? "m5" : "m4";
 
   return (
     <div className="lp7-course course-deck">
@@ -448,6 +448,9 @@ function AcademyScreen({
   if (view.kind === "table") return <TableView view={view} ui={ui} setUi={setUi} storeKey={screen.id} />;
   if (view.kind === "flow") return <FlowView view={view} ui={ui} setUi={setUi} storeKey={screen.id} />;
   if (view.kind === "practice") return <PracticeView view={view} ui={ui} setUi={setUi} storeKey={screen.id} />;
+  if (view.kind === "shot") return <ShotView view={view} />;
+  if (view.kind === "pipeline") return <PipelineView view={view} ui={ui} setUi={setUi} storeKey={screen.id} />;
+  if (view.kind === "checklist") return <ChecklistView view={view} ui={ui} setUi={setUi} storeKey={screen.id} />;
   if (view.kind === "quiz") {
     return <QuizPage title={view.title} indexes={(view.indexes as number[]) ?? []} questions={questions} quiz={quiz} setQuiz={setQuiz} answered={answered} onSubmit={onSubmit} onGoId={onGoId} prefix={prefix} />;
   }
@@ -997,6 +1000,95 @@ function ResultScreen({
           );
         })}
       </div>
+    </Page>
+  );
+}
+
+function ShotView({ view }: { view: AcademyView }) {
+  const notes = (view.notes as string[] | undefined) ?? [];
+  return (
+    <Page kicker={String(view.kicker ?? "")} title={view.title}>
+      <figure className="hris-shot">
+        <img src={String(view.src ?? "")} alt={String(view.alt ?? view.title)} />
+        {view.caption ? <figcaption>{String(view.caption)}</figcaption> : null}
+      </figure>
+      {notes.length ? (
+        <div className="grid g2" style={{ marginTop: 16 }}>
+          {notes.map((note) => (
+            <div key={note} className="card">
+              <p>{note}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </Page>
+  );
+}
+
+function PipelineView({
+  view,
+  ui,
+  setUi,
+  storeKey,
+}: {
+  view: AcademyView;
+  ui: Record<string, unknown>;
+  setUi: React.Dispatch<React.SetStateAction<Record<string, unknown>>>;
+  storeKey: string;
+}) {
+  const stages = (view.stages as { name: string; detail: string }[]) ?? [];
+  const open = typeof ui[storeKey] === "number" ? (ui[storeKey] as number) : 0;
+  return (
+    <Page kicker={String(view.kicker ?? "")} title={view.title}>
+      {view.lead ? <p className="lead">{String(view.lead)}</p> : null}
+      <div className="hris-pipeline" role="tablist" aria-label="Invoice stages">
+        {stages.map((stage, index) => (
+          <button key={stage.name} className={`hris-stage${open === index ? " on" : ""}`} type="button" role="tab" aria-selected={open === index} onClick={() => patchUi(setUi, storeKey, index)}>
+            <span className="num">{index + 1}</span>
+            <b>{stage.name}</b>
+          </button>
+        ))}
+      </div>
+      {stages[open] ? (
+        <div className="card flow-open">
+          <h3>{stages[open]?.name}</h3>
+          <p>{stages[open]?.detail}</p>
+        </div>
+      ) : null}
+    </Page>
+  );
+}
+
+function ChecklistView({
+  view,
+  ui,
+  setUi,
+  storeKey,
+}: {
+  view: AcademyView;
+  ui: Record<string, unknown>;
+  setUi: React.Dispatch<React.SetStateAction<Record<string, unknown>>>;
+  storeKey: string;
+}) {
+  const items = (view.items as { title: string; owner?: string; body: string }[]) ?? [];
+  const checked = (ui[storeKey] as Record<number, boolean> | undefined) ?? {};
+  const count = items.filter((_, index) => checked[index]).length;
+  return (
+    <Page kicker={String(view.kicker ?? "")} title={view.title}>
+      {view.lead ? <p className="lead">{String(view.lead)}</p> : null}
+      <div className="prog-s" aria-live="polite">
+        {count} of {items.length} items checked
+      </div>
+      {items.map((item, index) => (
+        <button key={item.title} className="chk hris-check" type="button" aria-pressed={Boolean(checked[index])} onClick={() => patchUi(setUi, storeKey, { ...checked, [index]: !checked[index] })}>
+          <span className="box">✓</span>
+          <span>
+            <b>{item.title}</b>
+            {item.owner ? <small>{item.owner}</small> : null}
+            <span>{item.body}</span>
+          </span>
+        </button>
+      ))}
     </Page>
   );
 }
