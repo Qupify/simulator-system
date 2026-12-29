@@ -7,7 +7,17 @@ import { ScorePage } from "./pages/ScorePage.tsx";
 import { Shell } from "./shell.tsx";
 import { ManagerPage, ManagerTraineePage } from "./pages/ManagerPage.tsx";
 import { CourseHome, CourseLessonPage, CourseQuizPage } from "./pages/CoursePage.tsx";
-import { RepAcademyCourse, RepAcademyExam, RepAcademyHome, RepAcademyLesson, RepAcademyScorecard } from "./pages/RepAcademyPages.tsx";
+import {
+  RepAcademyCourse,
+  RepAcademyCourseExam,
+  RepAcademyCourseScorecard,
+  RepAcademyExam,
+  RepAcademyHome,
+  RepAcademyLesson,
+  RepAcademyPracticeCall,
+  RepAcademyPracticeHome,
+  RepAcademyScorecard,
+} from "./pages/RepAcademyPages.tsx";
 import { LiveHome, LiveMissionPage } from "./pages/LivePage.tsx";
 import { ProgressPage } from "./pages/ProgressPage.tsx";
 import { TeamPage, TraineePage } from "./pages/TeamPage.tsx";
@@ -58,6 +68,10 @@ export function App() {
         <Route path="course/academy" element={<RepAcademyHome />} />
         <Route path="course/academy/exam" element={<RepAcademyExam />} />
         <Route path="course/academy/scorecard" element={<RepAcademyScorecard />} />
+        <Route path="course/academy/:courseId/exam" element={<RepAcademyCourseExam />} />
+        <Route path="course/academy/:courseId/practice" element={<RepAcademyPracticeHome />} />
+        <Route path="course/academy/:courseId/practice/:callId" element={<RepAcademyPracticeCall />} />
+        <Route path="course/academy/:courseId/scorecard" element={<RepAcademyCourseScorecard />} />
         <Route path="course/academy/:courseId" element={<RepAcademyCourse />} />
         <Route path="course/academy/:courseId/:lessonId" element={<RepAcademyLesson />} />
         <Route path="course/:moduleId" element={<CourseHome />} />

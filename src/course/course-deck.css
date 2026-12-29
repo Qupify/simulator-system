@@ -416,8 +416,20 @@
 .lp7-course .academy-soon { opacity: .88; }
 .lp7-course .academy-lesson-list { list-style: none; padding: 0; margin: 0 0 18px; display: flex; flex-direction: column; gap: 10px; }
 .lp7-course .academy-lesson-list a { display: flex; flex-direction: column; gap: 4px; background: var(--sand); border-radius: 12px; padding: 14px 16px; color: inherit; text-decoration: none; }
-.lp7-course .academy-tip, .lp7-course .academy-drill, .lp7-course .academy-script { background: var(--sand); border-radius: 12px; padding: 14px 16px; margin: 14px 0; }
-.lp7-course .academy-tip strong, .lp7-course .academy-drill strong, .lp7-course .academy-script figcaption { display: block; color: var(--bronze); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 6px; }
+.lp7-course .academy-tip, .lp7-course .academy-drill, .lp7-course .academy-script, .lp7-course .academy-gap { background: var(--sand); border-radius: 12px; padding: 14px 16px; margin: 14px 0; }
+.lp7-course .academy-tip strong, .lp7-course .academy-drill strong, .lp7-course .academy-script figcaption, .lp7-course .academy-gap strong { display: block; color: var(--bronze); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 6px; }
+.lp7-course .academy-gap { border: 1.5px dashed var(--bronze); background: #fff8ea; }
+.lp7-course .academy-note { color: var(--bronze); font-style: italic; }
+.lp7-course .academy-rule { border-top: 1px solid rgba(0,0,0,.08); padding-top: 8px; }
+.lp7-course .academy-obj p { display: flex; flex-direction: column; gap: 4px; }
+.lp7-course .academy-intro { margin: 0 0 18px; }
+.lp7-course .academy-intro h2, .lp7-course .academy-intro h3 { font-family: var(--serif); margin: 0 0 8px; }
+.lp7-course .academy-call { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 18px; }
+.lp7-course .academy-bub { max-width: 85%; border-radius: 14px; padding: 10px 14px; }
+.lp7-course .academy-bub small { display: block; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+.lp7-course .academy-bub.them { background: var(--sand); }
+.lp7-course .academy-bub.you { background: var(--dark); color: #fff; margin-left: auto; }
+.lp7-course .academy-cert { margin-top: 18px; text-align: center; }
 .lp7-course .academy-ul, .lp7-course .academy-steps { margin: 10px 0 16px; padding-left: 22px; }
 .lp7-course .academy-dd { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
 .lp7-course .academy-quiz { margin-top: 28px; display: flex; flex-direction: column; gap: 14px; }
