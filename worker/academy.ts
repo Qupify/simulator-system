@@ -2,22 +2,34 @@ import type { Hono } from "hono";
 import { decodeAudio } from "../shared/audio.ts";
 import { courseAudioCacheKey } from "../shared/course/audio.ts";
 import {
+  ACADEMY_F4_SCORECARD_MODULE_ID,
+  ACADEMY_L1_SCORECARD_MODULE_ID,
   ACADEMY_RESUME_STATE_ID,
   ACADEMY_SCORECARD_MODULE_ID,
   ACADEMY_TRACK_STATE_ID,
+  academyCallSlideId,
+  academyCourseExamModuleId,
   academyExamModuleId,
+  academyL1Mocks,
   academyNarrationText,
   academyQuizModuleId,
   academySlideId,
   checkAcademyQuestion,
+  checkPracticeTurn,
+  courseExamQuestions,
   examQuestionsForTrack,
+  getAcademyCourse,
   getAcademyLesson,
+  getAcademyPracticeCall,
   gradeAcademyQuiz,
+  l1MockItemCount,
   parseAcademyTrack,
   presentAcademy,
   presentAcademyLesson,
+  presentPracticeCall,
   scorecardBand,
   type AcademyQuizAttempt,
+  type AcademyStoredScorecard,
 } from "../shared/course/rep-academy.ts";
 import type { TraineeRole } from "../shared/roles.ts";
 import { openProspectVoice } from "./ai.ts";
@@ -41,6 +53,10 @@ function parseIndexList(raw: string | null): number[] {
   }
 }
 
+function heardFromAnswers(answers: number[], size: number): boolean[] {
+  return Array.from({ length: size }, (_, index) => answers[index] === 1);
+}
+
 async function rememberState(db: D1Database, traineeId: string, moduleId: string, value: string, now: string) {
   await db
     .prepare(
@@ -50,6 +66,27 @@ async function rememberState(db: D1Database, traineeId: string, moduleId: string
     )
     .bind(traineeId, moduleId, value, now)
     .run();
+}
+
+function latestAttempt(attempts: AcademyQuizAttempt[], moduleId: string): AcademyQuizAttempt | undefined {
+  return attempts
+    .filter((row) => row.moduleId === moduleId)
+    .slice()
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .at(-1);
+}
+
+function readScorecard(row: AcademyQuizAttempt | undefined): AcademyStoredScorecard | null {
+  if (!row) return null;
+  const scores = row.answers ?? [];
+  return {
+    scores: scores.slice(0, 8),
+    total: row.score,
+    passed: row.passed,
+    integrityFail: scores[8] === 1,
+    mode: scores[9] === 1 ? "trainer" : "self",
+    at: row.at,
+  };
 }
 
 async function loadAcademyState(db: D1Database, traineeId: string) {
@@ -83,38 +120,24 @@ async function loadAcademyState(db: D1Database, traineeId: string) {
   }));
   const trackRow = state.results.find((row) => row.module_id === ACADEMY_TRACK_STATE_ID);
   const resumeRow = state.results.find((row) => row.module_id === ACADEMY_RESUME_STATE_ID);
-  const scorecardRow = attempts
-    .filter((row) => row.moduleId === ACADEMY_SCORECARD_MODULE_ID)
-    .slice()
-    .sort((a, b) => a.at.localeCompare(b.at))
-    .at(-1);
-  let scorecard: {
-    scores: number[];
-    total: number;
-    passed: boolean;
-    integrityFail: boolean;
-    mode: string;
-    at: string;
-  } | null = null;
-  if (scorecardRow) {
-    const scores = scorecardRow.answers ?? [];
-    const integrityFail = scores[8] === 1;
-    const mode = scores[9] === 1 ? "trainer" : "self";
-    scorecard = {
-      scores: scores.slice(0, 8),
-      total: scorecardRow.score,
-      passed: scorecardRow.passed,
-      integrityFail,
-      mode,
-      at: scorecardRow.at,
-    };
-  }
+  const mockSize = l1MockItemCount();
+  const l1Row = latestAttempt(attempts, ACADEMY_L1_SCORECARD_MODULE_ID);
   return {
     seen: new Set(slides.results.map((row) => row.slide_id)),
     quizzes: attempts,
     track: parseAcademyTrack(trackRow?.last_slide_id),
     lastLessonId: resumeRow?.last_slide_id ?? null,
-    scorecard,
+    scorecard: readScorecard(latestAttempt(attempts, ACADEMY_SCORECARD_MODULE_ID)),
+    f4Scorecard: readScorecard(latestAttempt(attempts, ACADEMY_F4_SCORECARD_MODULE_ID)),
+    l1Mock: l1Row
+      ? {
+          heard: heardFromAnswers(l1Row.answers ?? [], mockSize),
+          total: l1Row.score,
+          passed: l1Row.passed,
+          integrityFail: (l1Row.answers ?? [])[mockSize] === 1,
+          at: l1Row.at,
+        }
+      : null,
   };
 }
 
@@ -131,6 +154,17 @@ async function storeAttempt(
       "INSERT INTO course_quiz_attempts (id, trainee_id, module_id, score, total, passed, created_at, answers_json, wrong_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(crypto.randomUUID(), traineeId, moduleId, grade.score, grade.total, grade.passed ? 1 : 0, now, JSON.stringify(answers), JSON.stringify(grade.wrong))
+    .run();
+}
+
+async function markSeen(db: D1Database, traineeId: string, slideId: string, moduleId: string, lessonId: string, now: string) {
+  await db
+    .prepare(
+      `INSERT INTO course_slide_views (trainee_id, slide_id, module_id, lesson_id, seen_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (trainee_id, slide_id) DO UPDATE SET seen_at = excluded.seen_at`,
+    )
+    .bind(traineeId, slideId, moduleId, lessonId, now)
     .run();
 }
 
@@ -158,6 +192,16 @@ async function speak(env: Env, requestUrl: string, waitUntil: (promise: Promise<
   return response;
 }
 
+function courseComplete(state: Awaited<ReturnType<typeof loadAcademyState>>, courseId: string): boolean {
+  const course = getAcademyCourse(courseId);
+  if (!course) return false;
+  return course.lessons.every((lesson) => {
+    const seen = state.seen.has(academySlideId(lesson.id));
+    const passed = state.quizzes.some((row) => row.moduleId === academyQuizModuleId(lesson.id) && row.passed);
+    return seen && passed;
+  });
+}
+
 export function registerAcademy(app: Hono<AppEnv>) {
   app.get("/api/academy", async (c) => {
     try {
@@ -173,6 +217,17 @@ export function registerAcademy(app: Hono<AppEnv>) {
       const state = await loadAcademyState(c.env.DB, c.get("trainee").id);
       const payload = presentAcademyLesson(c.req.param("id"), state);
       if (!payload) throw new HttpError(404, "That lesson is not in the Rep Academy.");
+      return c.json(payload);
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
+  app.get("/api/academy/calls/:id", async (c) => {
+    try {
+      const state = await loadAcademyState(c.env.DB, c.get("trainee").id);
+      const payload = presentPracticeCall(c.req.param("id"), state);
+      if (!payload) throw new HttpError(404, "That practice call is not in F4.");
       return c.json(payload);
     } catch (error) {
       dbFailure(error);
@@ -197,13 +252,7 @@ export function registerAcademy(app: Hono<AppEnv>) {
       const lesson = getAcademyLesson(c.req.param("id"));
       if (!lesson) throw new HttpError(404, "That lesson is not in the Rep Academy.");
       const now = new Date().toISOString();
-      await c.env.DB.prepare(
-        `INSERT INTO course_slide_views (trainee_id, slide_id, module_id, lesson_id, seen_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (trainee_id, slide_id) DO UPDATE SET seen_at = excluded.seen_at`,
-      )
-        .bind(c.get("trainee").id, academySlideId(lesson.id), `ra:${lesson.courseId}`, lesson.id, now)
-        .run();
+      await markSeen(c.env.DB, c.get("trainee").id, academySlideId(lesson.id), `ra:${lesson.courseId}`, lesson.id, now);
       await rememberState(c.env.DB, c.get("trainee").id, ACADEMY_RESUME_STATE_ID, lesson.id, now);
       return c.json({ ok: true, lessonId: lesson.id });
     } catch (error) {
@@ -240,6 +289,24 @@ export function registerAcademy(app: Hono<AppEnv>) {
     }
   });
 
+  app.post("/api/academy/calls/:id/say", async (c) => {
+    try {
+      const call = getAcademyPracticeCall(c.req.param("id"));
+      if (!call) throw new HttpError(404, "That practice call is not in F4.");
+      const body = await readObject(c.req.raw);
+      const turn = typeof body.turn === "number" && Number.isInteger(body.turn) ? body.turn : -1;
+      const checked = checkPracticeTurn(call.id, turn, body.choice);
+      if (!checked) throw new HttpError(400, "That turn is not in this practice call.");
+      if (checked.correct && checked.last) {
+        const now = new Date().toISOString();
+        await markSeen(c.env.DB, c.get("trainee").id, academyCallSlideId(call.id), "ra:F4", call.id, now);
+      }
+      return c.json(checked);
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
   app.post("/api/academy/exam", async (c) => {
     try {
       const body = await readObject(c.req.raw);
@@ -251,6 +318,24 @@ export function registerAcademy(app: Hono<AppEnv>) {
       const stored = answers.map((value) => (typeof value === "number" && Number.isInteger(value) ? value : -1));
       await storeAttempt(c.env.DB, c.get("trainee").id, academyExamModuleId(track), grade, stored, new Date().toISOString());
       return c.json({ ...grade, track });
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
+  app.post("/api/academy/courses/:courseId/exam", async (c) => {
+    try {
+      const courseId = c.req.param("courseId");
+      const questions = courseExamQuestions(courseId);
+      if (questions.length === 0) throw new HttpError(404, "That course does not have its own exam.");
+      const state = await loadAcademyState(c.env.DB, c.get("trainee").id);
+      if (!courseComplete(state, courseId)) throw new HttpError(403, "Finish every lesson quiz in this course to unlock the exam.");
+      const body = await readObject(c.req.raw);
+      const answers = Array.isArray(body.answers) ? body.answers : [];
+      const grade = gradeAcademyQuiz(questions, answers);
+      const stored = answers.map((value) => (typeof value === "number" && Number.isInteger(value) ? value : -1));
+      await storeAttempt(c.env.DB, c.get("trainee").id, academyCourseExamModuleId(courseId), grade, stored, new Date().toISOString());
+      return c.json({ ...grade, courseId });
     } catch (error) {
       dbFailure(error);
     }
@@ -271,15 +356,49 @@ export function registerAcademy(app: Hono<AppEnv>) {
       const band = scorecardBand(total, integrityFail);
       const passed = band === "pass";
       const stored = [...scores, integrityFail ? 1 : 0, mode === "trainer" ? 1 : 0];
+      const courseId = body.courseId === "F4" ? "F4" : null;
       await storeAttempt(
         c.env.DB,
         c.get("trainee").id,
-        ACADEMY_SCORECARD_MODULE_ID,
+        courseId ? ACADEMY_F4_SCORECARD_MODULE_ID : ACADEMY_SCORECARD_MODULE_ID,
         { score: total, total: 24, passed, wrong: [] },
         stored,
         new Date().toISOString(),
       );
-      return c.json({ total, max: 24, passed, band, integrityFail, mode });
+      return c.json({ total, max: 24, passed, band, integrityFail, mode, courseId });
+    } catch (error) {
+      dbFailure(error);
+    }
+  });
+
+  app.post("/api/academy/courses/L1/scorecard", async (c) => {
+    try {
+      const body = await readObject(c.req.raw);
+      const size = l1MockItemCount();
+      const heard = Array.isArray(body.heard) ? body.heard.map((value) => value === true) : [];
+      if (heard.length !== size) throw new HttpError(400, "Tick every mock-call item you heard, or leave it open.");
+      const integrityFail = body.integrityFail === true;
+      const total = heard.filter(Boolean).length;
+      const passed = !integrityFail && total === size;
+      const stored = [...heard.map((value) => (value ? 1 : 0)), integrityFail ? 1 : 0];
+      await storeAttempt(
+        c.env.DB,
+        c.get("trainee").id,
+        ACADEMY_L1_SCORECARD_MODULE_ID,
+        { score: total, total: size, passed, wrong: [] },
+        stored,
+        new Date().toISOString(),
+      );
+      return c.json({
+        total,
+        max: size,
+        passed,
+        integrityFail,
+        calls: academyL1Mocks.calls.map((call, callIndex) => {
+          const offset = academyL1Mocks.calls.slice(0, callIndex).reduce((sum, item) => sum + item.items.length, 0);
+          return { id: call.id, heard: call.items.filter((_, itemIndex) => heard[offset + itemIndex]).length, total: call.items.length };
+        }),
+      });
     } catch (error) {
       dbFailure(error);
     }

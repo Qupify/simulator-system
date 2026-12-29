@@ -15,8 +15,22 @@ type AcademyLessonSummary = {
   title: string;
   mins: number;
   goal: string;
+  day: number | null;
   seen: boolean;
   quiz: { questions: QuizQuestion[]; best: number | null; total: number; passed: boolean; attempts: number };
+};
+
+type CourseExamSummary = {
+  courseId: string;
+  unlocked: boolean;
+  size: number;
+  passMark: number;
+  note: string;
+  questions: QuizQuestion[];
+  best: number | null;
+  total: number;
+  passed: boolean;
+  attempts: number;
 };
 
 type AcademyCourseSummary = {
@@ -24,9 +38,31 @@ type AcademyCourseSummary = {
   track: string;
   title: string;
   blurb: string;
+  intro: { heading: string; lead: string; who?: string; pass: string[]; days?: Record<string, string>; steps?: string[] } | null;
   lessons: AcademyLessonSummary[];
   done: number;
   total: number;
+  exam: CourseExamSummary | null;
+  practice: { calls: { id: string; objection: string; turns: number; done: boolean }[]; done: number; total: number } | null;
+  scorecard:
+    | {
+        items: string[];
+        bands: string[][];
+        automaticFail: string;
+        automaticFailLabel: string;
+        max: number;
+        pass: number;
+        review: number;
+        last: { scores: number[]; total: number; passed: boolean; integrityFail: boolean; mode: string; at: string } | null;
+      }
+    | {
+        note: string;
+        gap: string;
+        automaticFailLabel: string;
+        calls: { id: string; title: string; items: string[] }[];
+        last: { heard: boolean[]; total: number; passed: boolean; integrityFail: boolean; at: string } | null;
+      }
+    | null;
 };
 
 type AcademyHome = {
@@ -65,7 +101,9 @@ type AcademyBlock =
   | { type: "steps"; items: string[] }
   | { type: "table"; headers: string[]; rows: string[][] }
   | { type: "tip"; text: string }
-  | { type: "script"; title: string; lines: string[] }
+  | { type: "gap"; text: string }
+  | { type: "script"; title: string; lines: Array<string | { note: string }> }
+  | { type: "obj"; title: string; means: string; steps: { label: string; say: string }[]; rule: string }
   | { type: "dodont"; dos: string[]; donts: string[] }
   | { type: "drill"; title: string; body: string };
 
@@ -275,12 +313,33 @@ export function RepAcademyCourse() {
       <div className="kicker">{course.track === "shared" ? "Shared" : course.track.toUpperCase()}</div>
       <h1 className="title">{course.title}</h1>
       <p className="lead">{course.blurb}</p>
+      {course.intro ? (
+        <div className="card academy-intro" data-testid={`academy-intro-${course.id}`}>
+          <h2>{course.intro.heading}</h2>
+          <p>{course.intro.lead}</p>
+          {course.intro.who ? <p>{course.intro.who}</p> : null}
+          {course.intro.steps ? (
+            <ol className="academy-steps">
+              {course.intro.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          ) : null}
+          <h3>How you pass</h3>
+          <ol className="academy-steps">
+            {course.intro.pass.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       <ol className="academy-lesson-list">
         {course.lessons.map((lesson) => (
           <li key={lesson.id}>
             <Link to={`/course/academy/${course.id}/${lesson.id}`} data-testid={`academy-lesson-link-${lesson.id}`}>
               <strong>{lesson.title}</strong>
               <span>
+                {lesson.day ? `Day ${lesson.day} · ` : ""}
                 {lesson.mins} min · {lesson.seen ? "Opened" : "Not started"}
                 {lesson.quiz.passed ? " · quiz passed" : lesson.quiz.best === null ? "" : ` · quiz ${lesson.quiz.best}/${lesson.quiz.total}`}
               </span>
@@ -288,6 +347,46 @@ export function RepAcademyCourse() {
           </li>
         ))}
       </ol>
+      {course.practice ? (
+        <div className="academy-certs">
+          <Link className="hub-card" to={`/course/academy/${course.id}/practice`} data-testid={`academy-practice-${course.id}`}>
+            <span className="hub-num">Practice</span>
+            <h2>Practice calls</h2>
+            <p>Play through all nine branching objection calls. Choose the next line, then hear the prospect's reply.</p>
+            <small>
+              {course.practice.done} of {course.practice.total} calls complete
+            </small>
+            <span className="btn gold small">Open practice calls →</span>
+          </Link>
+        </div>
+      ) : null}
+      {course.exam ? (
+        <div className="academy-certs">
+          <Link className="hub-card" to={`/course/academy/${course.id}/exam`} data-testid={`academy-course-exam-${course.id}`}>
+            <span className="hub-num">Course exam</span>
+            <h2>{course.exam.size}-question Final Exam</h2>
+            <p>{course.exam.note}</p>
+            <small>
+              {course.exam.unlocked ? "Unlocked" : `Locked · ${course.done}/${course.total} lessons`}
+              {course.exam.best === null ? "" : ` · best ${course.exam.best}/${course.exam.total}`}
+              {course.exam.passed ? " · passed" : ""}
+            </small>
+            <span className="btn gold small">{course.exam.unlocked ? "Take exam →" : "View gate →"}</span>
+          </Link>
+          {course.scorecard ? (
+            <Link className="hub-card" to={`/course/academy/${course.id}/scorecard`} data-testid={`academy-course-scorecard-${course.id}`}>
+              <span className="hub-num">Scorecard</span>
+              <h2>{course.id === "L1" ? "Mock Call Scorecard" : "Role-Play Scorecard"}</h2>
+              <p>
+                {course.id === "L1"
+                  ? "Score one mock call of each type: Welcome, Reminder, and Ticket."
+                  : "Eight items, 24 points. Pass with 20 or more. Invented urgency is an automatic fail."}
+              </p>
+              <span className="btn gold small">Open scorecard →</span>
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       <Link className="btn" to="/course/academy">
         Back to tracks
       </Link>
@@ -303,6 +402,13 @@ function BlockView({ block }: { block: AcademyBlock }) {
     return (
       <aside className="academy-tip">
         <strong>Tip</strong>
+        <p>{block.text}</p>
+      </aside>
+    );
+  if (block.type === "gap")
+    return (
+      <aside className="academy-gap" data-testid="academy-gap">
+        <strong>To be confirmed</strong>
         <p>{block.text}</p>
       </aside>
     );
@@ -346,13 +452,19 @@ function BlockView({ block }: { block: AcademyBlock }) {
       </div>
     );
   if (block.type === "script") {
-    const text = block.lines.join("\n");
+    const text = block.lines.map((line) => (typeof line === "string" ? line : line.note)).join("\n");
     return (
       <figure className="academy-script">
         <figcaption>{block.title}</figcaption>
-        {block.lines.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
+        {block.lines.map((line, index) =>
+          typeof line === "string" ? (
+            <p key={`${index}-${line}`}>{line}</p>
+          ) : (
+            <p key={`${index}-${line.note}`} className="academy-note">
+              {line.note}
+            </p>
+          ),
+        )}
         <button
           type="button"
           className="btn small"
@@ -364,6 +476,34 @@ function BlockView({ block }: { block: AcademyBlock }) {
           }}
         >
           {copied ? "Copied" : "Copy script"}
+        </button>
+      </figure>
+    );
+  }
+  if (block.type === "obj") {
+    const text = [block.title, block.means, ...block.steps.map((step) => `${step.label}: ${step.say}`), block.rule].filter(Boolean).join("\n");
+    return (
+      <figure className="academy-script academy-obj">
+        <figcaption>{block.title}</figcaption>
+        {block.means ? <p className="academy-note">{block.means}</p> : null}
+        {block.steps.map((step) => (
+          <p key={step.label}>
+            <strong>{step.label}</strong>
+            <span>{step.say}</span>
+          </p>
+        ))}
+        {block.rule ? <p className="academy-rule">{block.rule}</p> : null}
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => {
+            void navigator.clipboard.writeText(text).then(() => {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            });
+          }}
+        >
+          {copied ? "Copied" : "Copy word track"}
         </button>
       </figure>
     );
@@ -428,7 +568,7 @@ export function RepAcademyLesson() {
   );
 
   async function choose(index: number, choice: number) {
-    if (!lessonId || feedback[index]) return;
+    if (!lessonId || feedback[index]?.correct) return;
     setAnswers((current) => {
       const next = current.slice();
       next[index] = choice;
@@ -443,6 +583,12 @@ export function RepAcademyLesson() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not check that answer.");
     }
+  }
+
+  function retryQuiz() {
+    setAnswers([]);
+    setFeedback({});
+    setResult(null);
   }
 
   async function submitQuiz() {
@@ -523,9 +669,19 @@ export function RepAcademyLesson() {
             {result ? (
               <p className="qc-sum" data-testid="academy-quiz-result">
                 {result.score}/{result.total} · {result.passed ? "Passed" : "Keep going — 80% is the pass mark"}
+                {data.quiz.best !== null ? ` · best ${Math.max(data.quiz.best, result.score)}/${result.total}` : ""}
               </p>
             ) : data.quiz.passed ? (
-              <p className="qc-sum">You already passed this quiz.</p>
+              <p className="qc-sum">You already passed this quiz. Best {data.quiz.best}/{data.quiz.total}.</p>
+            ) : data.quiz.best !== null ? (
+              <p className="qc-sum">Best so far {data.quiz.best}/{data.quiz.total}. Retry to raise it.</p>
+            ) : null}
+            {result ? (
+              <div className="toolbar">
+                <button className="btn" type="button" data-testid="academy-quiz-retry" onClick={retryQuiz}>
+                  Retry quiz
+                </button>
+              </div>
             ) : null}
           </section>
           <div className="toolbar">
@@ -682,6 +838,21 @@ export function RepAcademyExam() {
           {result.score}/{result.total} · {result.passed ? "Passed — 80% or higher" : "Not yet — 80% is the pass mark"}
         </p>
       ) : null}
+      {result ? (
+        <div className="toolbar">
+          <button
+            className="btn"
+            type="button"
+            data-testid="academy-exam-retry"
+            onClick={() => {
+              setAnswers([]);
+              setResult(null);
+            }}
+          >
+            Retake exam
+          </button>
+        </div>
+      ) : null}
     </AcademyChrome>
   );
 }
@@ -774,6 +945,513 @@ export function RepAcademyScorecard() {
       {saved ? (
         <p className="qc-sum">
           Saved {saved.total}/24 · {saved.passed ? "Passed" : saved.band}
+        </p>
+      ) : null}
+    </AcademyChrome>
+  );
+}
+
+export function RepAcademyCourseExam() {
+  const { courseId } = useParams();
+  const [data, setData] = useState<AcademyHome | null>(null);
+  const [error, setError] = useState("");
+  const [answers, setAnswers] = useState<Array<number | undefined>>([]);
+  const [result, setResult] = useState<{
+    score: number;
+    total: number;
+    passed: boolean;
+    explanations: { index: number; correct: boolean; answer: number; explanation: string }[];
+  } | null>(null);
+
+  useEffect(() => {
+    api<AcademyHome>("/api/academy")
+      .then(setData)
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load the exam."));
+  }, []);
+
+  const course = data?.courses.find((item) => item.id === courseId);
+  const exam = course?.exam ?? null;
+
+  async function submit() {
+    if (!courseId || !exam) return;
+    try {
+      const grade = await api<{
+        score: number;
+        total: number;
+        passed: boolean;
+        explanations: { index: number; correct: boolean; answer: number; explanation: string }[];
+      }>(`/api/academy/courses/${courseId}/exam`, {
+        method: "POST",
+        body: JSON.stringify({ answers: exam.questions.map((_, index) => answers[index] ?? -1) }),
+      });
+      setResult(grade);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not grade the exam.");
+    }
+  }
+
+  if (error) return <ErrorNote message={error} />;
+  if (!data) return <Loading label="Opening the course exam…" />;
+  if (!course || !exam) return <ErrorNote message="That course does not have its own exam." />;
+
+  return (
+    <AcademyChrome title={`${course.id} Final Exam`}>
+      <div className="kicker">{course.title}</div>
+      <h1 className="title">{exam.size}-question Final Exam</h1>
+      <p className="lead">{exam.note}</p>
+      {!exam.unlocked ? (
+        <div className="card" data-testid="academy-course-exam-locked">
+          <p>
+            Finish every lesson and lesson quiz in this course to unlock the exam. Progress: {course.done} of {course.total}.
+          </p>
+        </div>
+      ) : null}
+      <div data-testid={`academy-course-exam-${course.id}`}>
+        {exam.questions.map((question, index) => {
+          const note = result?.explanations[index];
+          return (
+            <div key={question.id} className={`qq${note ? (note.correct ? " right" : " wrong") : ""}`}>
+              <div className="qt">
+                <span className="num">{index + 1}</span>
+                <span>{question.prompt}</span>
+              </div>
+              {question.choices.map((choice, choiceIndex) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className="ans"
+                  aria-checked={answers[index] === choiceIndex}
+                  disabled={!exam.unlocked || Boolean(result)}
+                  onClick={() =>
+                    setAnswers((current) => {
+                      const next = current.slice();
+                      next[index] = choiceIndex;
+                      return next;
+                    })
+                  }
+                >
+                  <span className="l">{"ABCD"[choiceIndex]}</span>
+                  {choice}
+                </button>
+              ))}
+              {note ? (
+                <p className={`fb ${note.correct ? "ok" : "bad"}`}>
+                  {note.correct ? "Correct. " : `The answer is ${"ABCD"[note.answer]}. `}
+                  {note.explanation}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {exam.unlocked ? (
+        <div className="toolbar">
+          <button className="btn primary" type="button" disabled={exam.questions.some((_, index) => answers[index] === undefined) || Boolean(result)} onClick={() => void submit()}>
+            Submit exam
+          </button>
+        </div>
+      ) : null}
+      {result ? (
+        <p className="qc-sum" data-testid="academy-course-exam-result">
+          {result.score}/{result.total} · {result.passed ? "Passed — 80% or higher" : "Not yet — 80% is the pass mark"}
+          {exam.best !== null ? ` · best ${Math.max(exam.best, result.score)}/${result.total}` : ""}
+        </p>
+      ) : exam.best !== null ? (
+        <p className="qc-sum">
+          Best {exam.best}/{exam.total}
+          {exam.passed ? " · passed" : ""}
+        </p>
+      ) : null}
+      {result ? (
+        <div className="toolbar">
+          <button
+            className="btn"
+            type="button"
+            data-testid="academy-course-exam-retry"
+            onClick={() => {
+              setAnswers([]);
+              setResult(null);
+            }}
+          >
+            Retake exam
+          </button>
+        </div>
+      ) : null}
+      {result?.passed ? (
+        <div className="card academy-cert" data-testid="academy-course-certificate">
+          <div className="kicker">Loyalty Power 7 Solutions</div>
+          <h2>Certificate of Completion</h2>
+          <p>
+            Passed {course.title} with {result.score}/{result.total}. Screenshot this certificate and send it to your floor manager on Slack.
+          </p>
+        </div>
+      ) : null}
+    </AcademyChrome>
+  );
+}
+
+export function RepAcademyPracticeHome() {
+  const { courseId } = useParams();
+  const [data, setData] = useState<AcademyHome | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<AcademyHome>("/api/academy")
+      .then(setData)
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load the practice calls."));
+  }, []);
+  if (error) return <ErrorNote message={error} />;
+  if (!data) return <Loading label="Opening practice calls…" />;
+  const course = data.courses.find((item) => item.id === courseId);
+  if (!course?.practice) return <ErrorNote message="Practice calls are part of F4." />;
+  return (
+    <AcademyChrome title="F4 Practice Calls">
+      <div className="kicker">Practice</div>
+      <h1 className="title">Practice calls</h1>
+      <p className="lead">Pick an objection. At each turn, choose what you'd say next, and say it out loud in the right tone. The correct lines are the Issue 01 word tracks. The prospect's replies are samples.</p>
+      <div className="hub-grid" data-testid="academy-practice-list">
+        {course.practice.calls.map((call, index) => (
+          <Link key={call.id} className="hub-card" to={`/course/academy/F4/practice/${call.id}`} data-testid={`academy-call-${call.id}`}>
+            <span className="hub-num">Call {index + 1}{call.done ? " · Done" : ""}</span>
+            <h2>“{call.objection}”</h2>
+            <p>{call.turns} turns</p>
+            <span className="btn gold small">{call.done ? "Run again →" : "Start call →"}</span>
+          </Link>
+        ))}
+      </div>
+      <Link className="btn" to="/course/academy/F4">
+        Back to F4
+      </Link>
+    </AcademyChrome>
+  );
+}
+
+type PracticePayload = {
+  id: string;
+  objection: string;
+  done: boolean;
+  turns: { index: number; step: string; options: string[] }[];
+};
+
+export function RepAcademyPracticeCall() {
+  const { callId } = useParams();
+  const [data, setData] = useState<PracticePayload | null>(null);
+  const [error, setError] = useState("");
+  const [turn, setTurn] = useState(0);
+  const [wrong, setWrong] = useState<number[]>([]);
+  const [misses, setMisses] = useState(0);
+  const [history, setHistory] = useState<{ say: string; reply: string; step: string }[]>([]);
+
+  useEffect(() => {
+    if (!callId) return;
+    setTurn(0);
+    setWrong([]);
+    setMisses(0);
+    setHistory([]);
+    api<PracticePayload>(`/api/academy/calls/${callId}`)
+      .then(setData)
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load the practice call."));
+  }, [callId]);
+
+  async function say(choice: number) {
+    if (!callId || !data || wrong.includes(choice)) return;
+    try {
+      const checked = await api<{ correct: boolean; reply: string | null; say: string | null; last: boolean; nextTurn: number }>(
+        `/api/academy/calls/${callId}/say`,
+        { method: "POST", body: JSON.stringify({ turn, choice }) },
+      );
+      if (!checked.correct) {
+        setWrong((current) => [...current, choice]);
+        setMisses((current) => current + 1);
+        return;
+      }
+      setHistory((current) => [...current, { say: checked.say ?? "", reply: checked.reply ?? "", step: data.turns[turn]?.step ?? "" }]);
+      setWrong([]);
+      setTurn(checked.nextTurn);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not check that line.");
+    }
+  }
+
+  if (error) return <ErrorNote message={error} />;
+  if (!data) return <Loading label="Opening the practice call…" />;
+  const current = data.turns[turn];
+  const over = turn >= data.turns.length;
+
+  return (
+    <AcademyChrome title="F4 Practice Call">
+      <div className="kicker">Practice call</div>
+      <h1 className="title">“{data.objection}”</h1>
+      <div className="academy-call" data-testid={`academy-call-play-${data.id}`}>
+        <div className="academy-bub them">
+          <small>Prospect</small>
+          {data.objection}
+        </div>
+        {history.map((line, index) => (
+          <div key={`${line.step}-${index}`}>
+            <div className="academy-bub you">
+              <small>You · {line.step}</small>
+              {line.say}
+            </div>
+            <div className="academy-bub them">
+              <small>Prospect</small>
+              {line.reply}
+            </div>
+          </div>
+        ))}
+        {!over && current ? (
+          <div className="academy-quiz">
+            <p>
+              Turn {turn + 1} of {data.turns.length}. {current.step}: what do you do?
+            </p>
+            {current.options.map((option, index) => (
+              <button key={option} type="button" className={`ans${wrong.includes(index) ? " wrong" : ""}`} disabled={wrong.includes(index)} onClick={() => void say(index)}>
+                {option}
+              </button>
+            ))}
+            {wrong.length ? <p className="fb bad">That line breaks the pattern. Look at the step named above and try again.</p> : null}
+          </div>
+        ) : (
+          <p className="qc-sum" data-testid="academy-call-done">
+            Call done. {misses ? `You missed ${misses} time${misses > 1 ? "s" : ""}. Run it again until it's clean.` : "Clean run, no misses."}
+          </p>
+        )}
+      </div>
+      <div className="toolbar">
+        {over ? (
+          <button
+            className="btn"
+            type="button"
+            onClick={() => {
+              setTurn(0);
+              setWrong([]);
+              setMisses(0);
+              setHistory([]);
+            }}
+          >
+            Run it again
+          </button>
+        ) : null}
+        <Link className="btn" to="/course/academy/F4/practice">
+          All calls
+        </Link>
+      </div>
+    </AcademyChrome>
+  );
+}
+
+export function RepAcademyCourseScorecard() {
+  const { courseId } = useParams();
+  const [data, setData] = useState<AcademyHome | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<AcademyHome>("/api/academy")
+      .then(setData)
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not load the scorecard."));
+  }, [courseId]);
+  if (error) return <ErrorNote message={error} />;
+  if (!data) return <Loading label="Opening the scorecard…" />;
+  const course = data.courses.find((item) => item.id === courseId);
+  if (!course?.scorecard) return <ErrorNote message="That course does not have its own scorecard." />;
+  if (course.id === "L1" && "calls" in course.scorecard) return <L1MockScorecard courseTitle={course.title} scorecard={course.scorecard} />;
+  if (course.id === "F4" && "items" in course.scorecard) return <F4RolePlayScorecard courseTitle={course.title} scorecard={course.scorecard} />;
+  return <ErrorNote message="That course does not have its own scorecard." />;
+}
+
+function F4RolePlayScorecard({
+  courseTitle,
+  scorecard,
+}: {
+  courseTitle: string;
+  scorecard: Extract<AcademyCourseSummary["scorecard"], { items: string[] }>;
+}) {
+  const [mode, setMode] = useState<"self" | "trainer">("self");
+  const [scores, setScores] = useState<number[]>(scorecard.last?.scores.length === 8 ? scorecard.last.scores : Array.from({ length: 8 }, () => 0));
+  const [integrityFail, setIntegrityFail] = useState(Boolean(scorecard.last?.integrityFail));
+  const [saved, setSaved] = useState<{ total: number; band: string; passed: boolean } | null>(null);
+  const [error, setError] = useState("");
+  const total = scores.reduce((sum, value) => sum + value, 0);
+  const band = integrityFail || total < 15 ? "retake" : total < 20 ? "review" : "pass";
+  const bandLabel = band === "pass" ? "Pass · Ready for live calls" : band === "review" ? "Review · Keep drilling" : "Retake · Shadow a top agent";
+
+  async function save() {
+    try {
+      const result = await api<{ total: number; band: string; passed: boolean }>("/api/academy/scorecard", {
+        method: "POST",
+        body: JSON.stringify({ scores, integrityFail, mode, courseId: "F4" }),
+      });
+      setSaved(result);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save the scorecard.");
+    }
+  }
+
+  if (error) return <ErrorNote message={error} />;
+  return (
+    <AcademyChrome title="F4 Role-Play Scorecard">
+      <h1 className="title">Role-play scorecard</h1>
+      <p className="lead">For the scorer. One person plays a prospect holding one of the nine objections. Score each item: 1 = missed, 2 = partly, 3 = nailed it.</p>
+      <p className="lead">{courseTitle}</p>
+      <div className="academy-tracks">
+        <button type="button" className={`btn small${mode === "self" ? " gold" : ""}`} onClick={() => setMode("self")}>
+          Self-check
+        </button>
+        <button type="button" className={`btn small${mode === "trainer" ? " gold" : ""}`} onClick={() => setMode("trainer")}>
+          Trainer
+        </button>
+      </div>
+      <div data-testid="academy-f4-scorecard">
+        {scorecard.items.map((item, index) => (
+          <div key={item} className="academy-score-row">
+            <strong>{item}</strong>
+            <div className="academy-tracks">
+              {[1, 2, 3].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`btn small${scores[index] === value ? " gold" : ""}`}
+                  onClick={() =>
+                    setScores((current) => {
+                      const next = current.slice();
+                      next[index] = value;
+                      return next;
+                    })
+                  }
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      {scorecard.bands.length ? (
+        <table className="deck-table">
+          <thead>
+            <tr>
+              <th>Score</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scorecard.bands.map((row) => (
+              <tr key={row[0]}>
+                <td>{row[0]}</td>
+                <td>{row[1]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      <label className="academy-integrity">
+        <input type="checkbox" checked={integrityFail} onChange={(event) => setIntegrityFail(event.target.checked)} />
+        {scorecard.automaticFailLabel}
+      </label>
+      {scorecard.automaticFail ? (
+        <aside className="academy-gap">
+          <strong>To be confirmed</strong>
+          <p>{scorecard.automaticFail}</p>
+        </aside>
+      ) : null}
+      <p className="qc-sum" data-testid="academy-f4-scorecard-total">
+        {total}/24 · {bandLabel}
+      </p>
+      <div className="toolbar">
+        <button className="btn primary" type="button" disabled={scores.some((value) => value < 1)} onClick={() => void save()}>
+          Save scorecard
+        </button>
+      </div>
+      {saved ? (
+        <p className="qc-sum">
+          Saved {saved.total}/24 · {saved.passed ? "Passed" : saved.band}
+        </p>
+      ) : null}
+    </AcademyChrome>
+  );
+}
+
+function L1MockScorecard({
+  courseTitle,
+  scorecard,
+}: {
+  courseTitle: string;
+  scorecard: Extract<AcademyCourseSummary["scorecard"], { calls: { id: string; title: string; items: string[] }[] }>;
+}) {
+  const size = scorecard.calls.reduce((sum, call) => sum + call.items.length, 0);
+  const [heard, setHeard] = useState<boolean[]>(scorecard.last?.heard.length === size ? scorecard.last.heard : Array.from({ length: size }, () => false));
+  const [integrityFail, setIntegrityFail] = useState(Boolean(scorecard.last?.integrityFail));
+  const [saved, setSaved] = useState<{ total: number; max: number; passed: boolean } | null>(null);
+  const [error, setError] = useState("");
+  const total = heard.filter(Boolean).length;
+
+  async function save() {
+    try {
+      const result = await api<{ total: number; max: number; passed: boolean }>("/api/academy/courses/L1/scorecard", {
+        method: "POST",
+        body: JSON.stringify({ heard, integrityFail }),
+      });
+      setSaved(result);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save the mock call scorecard.");
+    }
+  }
+
+  if (error) return <ErrorNote message={error} />;
+  let offset = 0;
+  return (
+    <AcademyChrome title="L1 Mock Call Scorecard">
+      <h1 className="title">Mock call scorecard</h1>
+      <p className="lead">{scorecard.note}</p>
+      <p className="lead">{courseTitle}</p>
+      <aside className="academy-gap">
+        <strong>To confirm</strong>
+        <p>{scorecard.gap}</p>
+      </aside>
+      <div data-testid="academy-l1-scorecard">
+        {scorecard.calls.map((call) => {
+          const start = offset;
+          offset += call.items.length;
+          const heardCount = call.items.filter((_, index) => heard[start + index]).length;
+          return (
+            <section key={call.id}>
+              <h2 className="subh">
+                {call.title} · {heardCount} of {call.items.length}
+              </h2>
+              {call.items.map((item, index) => (
+                <label key={item} className="academy-integrity">
+                  <input
+                    type="checkbox"
+                    checked={heard[start + index] ?? false}
+                    onChange={(event) =>
+                      setHeard((current) => {
+                        const next = current.slice();
+                        next[start + index] = event.target.checked;
+                        return next;
+                      })
+                    }
+                  />
+                  {item}
+                </label>
+              ))}
+            </section>
+          );
+        })}
+      </div>
+      <label className="academy-integrity">
+        <input type="checkbox" checked={integrityFail} onChange={(event) => setIntegrityFail(event.target.checked)} />
+        {scorecard.automaticFailLabel}
+      </label>
+      <p className="qc-sum" data-testid="academy-l1-scorecard-total">
+        {integrityFail ? "Automatic fail: invented urgency, discount or results." : `${total} of ${size} items heard`}
+      </p>
+      <div className="toolbar">
+        <button className="btn primary" type="button" onClick={() => void save()}>
+          Save scorecard
+        </button>
+      </div>
+      {saved ? (
+        <p className="qc-sum">
+          Saved {saved.total}/{saved.max}
+          {saved.passed ? " · every item heard" : ""}
         </p>
       ) : null}
     </AcademyChrome>
