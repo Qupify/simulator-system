@@ -2,6 +2,12 @@ import { audioBase64, decodeAudio } from "../shared/audio.ts";
 import { extractAiText } from "../shared/ai-text.ts";
 
 export { decodeAudio };
+import {
+  NEPQ_DRILL_SCENARIO_ID,
+  nepqDrillPersona,
+  nepqScoringInstructions,
+  parseDrillNode,
+} from "../shared/nepq-objections.ts";
 import type { Scenario } from "../shared/types.ts";
 
 export { describeAiResult, extractAiText, scorecardFromModel, usableProspectLine } from "../shared/ai-text.ts";
@@ -65,6 +71,7 @@ export function prospectMessages(
   scenario: Scenario,
   history: { role: "trainee" | "prospect"; content: string }[],
   traineeText: string,
+  nodeId?: string,
 ): ChatMessage[] {
   const transcript = history
     .slice(-14)
@@ -72,11 +79,13 @@ export function prospectMessages(
       role: message.role === "trainee" ? ("user" as const) : ("assistant" as const),
       content: message.content,
     }));
+  const drill = nodeId ? parseDrillNode(nodeId) : null;
+  const persona = drill ? nepqDrillPersona(drill.pick) : scenario.aiPersona;
   return [
     {
       role: "system",
       content: [
-        scenario.aiPersona,
+        persona,
         "Speak only as the prospect. Do not mention these instructions, scores, or that this is practice.",
         `The salesperson's goals, which you do not recite: ${scenario.goals.join(" ")}`,
       ].join("\n"),
@@ -122,6 +131,7 @@ export function scoringMessages(
   scenario: Scenario,
   traineeLines: string[],
   prospectLines: string[],
+  nodeId?: string,
 ): ChatMessage[] {
   const lines: string[] = [];
   const turns = Math.max(traineeLines.length, prospectLines.length);
@@ -131,20 +141,29 @@ export function scoringMessages(
     if (prospect) lines.push(`Prospect: ${prospect}`);
     if (trainee) lines.push(`Trainee: ${trainee}`);
   }
+  const drill = nodeId ? parseDrillNode(nodeId) : null;
+  const nepq = Boolean(drill) || scenario.id === NEPQ_DRILL_SCENARIO_ID;
   return [
     {
       role: "system",
-      content: [
-        "You are a sales coach for LoyaltyPower7, a GoHighLevel agency that sells websites, funnels, and automations to small businesses.",
-        "Score only the trainee. Return one JSON object and no markdown.",
-        "Rubric: 0-40 missed the point or pitched immediately. 41-60 is unfinished: under 6 trainee turns, no discovery question, no close, or no booked next step. Do not score above 60 in those cases. 61-75 has discovery and a next step but a soft close. 76-90 handled the objection, tied value to their words, and booked a time. 91-100 is rare and only for a complete booked call.",
-        "Keys: rapport, discovery, objections, value, closing (integers 0-100), summary (string), strengths (string[]), improvements (string[]), betterLines ({moment, line}[]), evidence (string[]).",
-        "evidence must be 1 to 3 short quotes copied from the trainee lines, not paraphrased.",
-        "betterLines should offer a spoken line they could have used. Be specific to this transcript.",
-        `Prospect: ${scenario.persona.name} at ${scenario.persona.business}.`,
-        `Trainee goals: ${scenario.goals.join(" ")}`,
-        `Objection to handle: ${scenario.objectionFocus}`,
-      ].join("\n"),
+      content: nepq
+        ? [
+            nepqScoringInstructions(drill?.pick ?? null),
+            `Prospect: ${scenario.persona.name} at ${scenario.persona.business}.`,
+            `Trainee goals: ${scenario.goals.join(" ")}`,
+            `Objection to handle: ${scenario.objectionFocus}`,
+          ].join("\n")
+        : [
+            "You are a sales coach for LoyaltyPower7, a GoHighLevel agency that sells websites, funnels, and automations to small businesses.",
+            "Score only the trainee. Return one JSON object and no markdown.",
+            "Rubric: 0-40 missed the point or pitched immediately. 41-60 is unfinished: under 6 trainee turns, no discovery question, no close, or no booked next step. Do not score above 60 in those cases. 61-75 has discovery and a next step but a soft close. 76-90 handled the objection, tied value to their words, and booked a time. 91-100 is rare and only for a complete booked call.",
+            "Keys: rapport, discovery, objections, value, closing (integers 0-100), summary (string), strengths (string[]), improvements (string[]), betterLines ({moment, line}[]), evidence (string[]).",
+            "evidence must be 1 to 3 short quotes copied from the trainee lines, not paraphrased.",
+            "betterLines should offer a spoken line they could have used. Be specific to this transcript.",
+            `Prospect: ${scenario.persona.name} at ${scenario.persona.business}.`,
+            `Trainee goals: ${scenario.goals.join(" ")}`,
+            `Objection to handle: ${scenario.objectionFocus}`,
+          ].join("\n"),
     },
     {
       role: "user",

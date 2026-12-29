@@ -347,6 +347,16 @@ export function RepAcademyCourse() {
           </li>
         ))}
       </ol>
+      {course.id === "F4" ? (
+        <div className="academy-certs">
+          <Link className="hub-card" to="/practice/nepq-objection-drill" data-testid="f4-practice-roleplay">
+            <span className="hub-num">Role-Play</span>
+            <h2>Practice in Role-Play</h2>
+            <p>Open the NEPQ Objection Handling drill. Pick one of the nine objections, draw a random one, or run a multi-objection call in Chat or Call mode.</p>
+            <span className="btn gold small">Practice in Role-Play →</span>
+          </Link>
+        </div>
+      ) : null}
       {course.practice ? (
         <div className="academy-certs">
           <Link className="hub-card" to={`/course/academy/${course.id}/practice`} data-testid={`academy-practice-${course.id}`}>
@@ -627,6 +637,13 @@ export function RepAcademyLesson() {
           <div className="kicker">{data.lesson.mins} min</div>
           <h1 className="title">{data.lesson.title}</h1>
           <p className="lead">{data.lesson.goal}</p>
+          {data.lesson.id === "f4f" ? (
+            <p>
+              <Link className="btn gold" to="/practice/nepq-objection-drill" data-testid="f4-pocket-practice-roleplay">
+                Practice in Role-Play
+              </Link>
+            </p>
+          ) : null}
           {data.lesson.blocks.map((block, index) => (
             <BlockView key={index} block={block} />
           ))}

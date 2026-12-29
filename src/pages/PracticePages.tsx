@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { NEPQ_DRILL_SCENARIO_ID, isNepqObjectionId } from "../../shared/nepq-objections.ts";
 import { api, type PublicScenario, type Simulation } from "../api.ts";
+import { NepqDrillPicker, type DrillChoice } from "../NepqDrillPicker.tsx";
 import { ErrorNote, LevelPill, Loading } from "../ui.tsx";
 
 export function PracticePage() {
@@ -13,6 +15,8 @@ export function PracticePage() {
   }, []);
   if (error) return <ErrorNote message={error} />;
   if (!scenarios) return <Loading label="Setting the scenarios…" />;
+  const drill = scenarios.find((scenario) => scenario.id === NEPQ_DRILL_SCENARIO_ID);
+  const rest = scenarios.filter((scenario) => scenario.id !== NEPQ_DRILL_SCENARIO_ID);
   return (
     <div className="stack">
       <header className="hero">
@@ -22,8 +26,18 @@ export function PracticePage() {
           Each scenario has a person, a difficulty, and a job. Chat by typing, or place a hands-free call. When Workers AI is unavailable, the prospect follows a practice script and the scorecard uses the built-in rubric.
         </p>
       </header>
+      {drill ? (
+        <Link key={drill.id} to={`/practice/${drill.id}`} className="feature-card nepq-drill-card" data-testid="nepq-drill-card">
+          <LevelPill level={drill.difficulty} />
+          <h2>{drill.title}</h2>
+          <p>{drill.summary}</p>
+          <small>
+            {drill.persona.name} · {drill.persona.business} · {drill.minutes} min · Chat and Call
+          </small>
+        </Link>
+      ) : null}
       <div className="card-grid">
-        {scenarios.map((scenario) => (
+        {rest.map((scenario) => (
           <Link key={scenario.id} to={`/practice/${scenario.id}`} className="feature-card">
             <LevelPill level={scenario.difficulty} />
             <h2>{scenario.title}</h2>
@@ -38,12 +52,23 @@ export function PracticePage() {
   );
 }
 
+function choiceFromSearch(params: URLSearchParams): DrillChoice {
+  const mode = params.get("mode");
+  const objection = params.get("objection") ?? "01";
+  return {
+    mode: mode === "random" || mode === "multi" ? mode : "single",
+    objection: isNepqObjectionId(objection) ? objection : "01",
+  };
+}
+
 export function BriefingPage() {
   const { scenarioId } = useParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const [scenario, setScenario] = useState<PublicScenario | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [drill, setDrill] = useState<DrillChoice>(() => choiceFromSearch(params));
 
   useEffect(() => {
     if (!scenarioId) return;
@@ -54,13 +79,18 @@ export function BriefingPage() {
 
   if (error) return <ErrorNote message={error} />;
   if (!scenario) return <Loading />;
+  const isDrill = scenario.id === NEPQ_DRILL_SCENARIO_ID;
 
   async function start(mode: "chat" | "call") {
     setPending(true);
     try {
       const result = await api<{ simulation: Simulation }>("/api/simulations", {
         method: "POST",
-        body: JSON.stringify({ scenarioId: scenario!.id }),
+        body: JSON.stringify(
+          isDrill
+            ? { scenarioId: scenario!.id, drillMode: drill.mode, objection: drill.objection }
+            : { scenarioId: scenario!.id },
+        ),
       });
       navigate(`/calls/${result.simulation.id}?mode=${mode}`);
     } catch (caught) {
@@ -101,6 +131,7 @@ export function BriefingPage() {
           </p>
         </div>
       </section>
+      {isDrill ? <NepqDrillPicker value={drill} onChange={setDrill} /> : null}
       <div className="call-controls">
         <button className="btn" type="button" data-testid="start-chat" onClick={() => void start("chat")} disabled={pending}>
           {pending ? "Starting…" : "Chat"}

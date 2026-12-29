@@ -156,6 +156,8 @@ export type Simulation = {
   status: string;
   startedAt: string;
   scenario: PublicScenario;
+  drill?: { mode: "single" | "random" | "multi"; objections: string[] } | null;
+  scriptGuide?: boolean;
   aiReplies: number;
   scriptReplies: number;
   messages: {

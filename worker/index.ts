@@ -5,6 +5,14 @@ import { canAccessLiveArea, parseRole, roleLabel, type TraineeRole } from "../sh
 import { coursePieces } from "../shared/course/progress.ts";
 import { findLesson, getModule, lessonCount, modules } from "../shared/modules/index.ts";
 import { toPublicModule, toPublicScenario } from "../shared/public.ts";
+import { advanceNepqDrill, isNepqDrillScenario, nepqDrillOpening, startNepqDrillNode } from "../shared/nepq-drill.ts";
+import {
+  drillObjectionFocus,
+  parseDrillNode,
+  resolveDrillPick,
+  showsNepqScriptGuide,
+} from "../shared/nepq-objections.ts";
+import { scoreNepqObjections } from "../shared/nepq-scoring.ts";
 import { firstName, getScenario, scenarios } from "../shared/scenarios/index.ts";
 import { advanceScript } from "../shared/script.ts";
 import { scoreTranscript } from "../shared/scoring.ts";
@@ -408,13 +416,21 @@ app.post("/api/simulations", async (c) => {
     const trainee = c.get("trainee");
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
+    const drillPick = isNepqDrillScenario(scenario.id)
+      ? resolveDrillPick({
+          mode: body.drillMode,
+          objection: body.objection,
+        })
+      : null;
+    const startNode = drillPick ? startNepqDrillNode(drillPick) : scenario.startNode;
+    const openingLine = drillPick ? nepqDrillOpening(drillPick) : scenario.openingLine;
     await c.env.DB.batch([
       c.env.DB.prepare(
         "INSERT INTO simulations (id, trainee_id, scenario_id, status, node_id, ai_replies, script_replies, started_at) VALUES (?, ?, ?, 'active', ?, 0, 0, ?)",
-      ).bind(id, trainee.id, scenario.id, scenario.startNode, now),
+      ).bind(id, trainee.id, scenario.id, startNode, now),
       c.env.DB.prepare(
         "INSERT INTO simulation_messages (id, simulation_id, seq, role, content, source, created_at) VALUES (?, ?, 1, 'prospect', ?, 'opening', ?)",
-      ).bind(crypto.randomUUID(), id, scenario.openingLine, now),
+      ).bind(crypto.randomUUID(), id, openingLine, now),
     ]);
     return c.json({ simulation: await presentSimulation(c.env.DB, id) });
   } catch (error) {
@@ -450,7 +466,7 @@ async function streamCallTurn(
       let aiFallback: string | null = null;
       try {
         if (aiAvailable && env.AI) {
-          const messages = prospectMessages(scenario, history.map(toTurn), text);
+          const messages = prospectMessages(scenario, history.map(toTurn), text, simulation.node_id);
           messages.splice(1, 0, {
             role: "system",
             content: "Reply in one or two short spoken sentences. No lists and no stage directions.",
@@ -538,7 +554,9 @@ app.post("/api/simulations/:id/messages", async (c) => {
 
     const history = await messageRows(c.env.DB, simulation.id);
     const traineeTurns = history.filter((row) => row.role === "trainee").length + 1;
-    const scripted = advanceScript(scenario, simulation.node_id, text, traineeTurns);
+    const scripted = isNepqDrillScenario(scenario.id)
+      ? advanceNepqDrill(simulation.node_id, text, traineeTurns)
+      : advanceScript(scenario, simulation.node_id, text, traineeTurns);
     let reply = scripted.say;
     let source: "ai" | "script" = "script";
     let nextNode = scripted.next;
@@ -552,7 +570,7 @@ app.post("/api/simulations/:id/messages", async (c) => {
       try {
         const generated = await runModel(
           c.env.AI,
-          prospectMessages(scenario, history.map(toTurn), text),
+          prospectMessages(scenario, history.map(toTurn), text, simulation.node_id),
           220,
         );
         const usable = usableProspectLine(generated);
@@ -673,19 +691,26 @@ app.post("/api/simulations/:id/complete", async (c) => {
     if (traineeLines.length === 0) {
       throw new HttpError(400, "Say something on the call before you score it.");
     }
-    const rules = scoreTranscript({
-      traineeLines,
-      prospectFirstName: firstName(scenario.persona.name),
-      business: scenario.persona.business,
-      objectionFocus: scenario.objectionFocus,
-      suggestedLines: scenario.suggestedLines,
-    });
+    const drill = parseDrillNode(simulation.node_id);
+    const rules = drill
+      ? scoreNepqObjections({
+          traineeLines,
+          suggestedLines: scenario.suggestedLines,
+          pick: drill.pick,
+        })
+      : scoreTranscript({
+          traineeLines,
+          prospectFirstName: firstName(scenario.persona.name),
+          business: scenario.persona.business,
+          objectionFocus: scenario.objectionFocus,
+          suggestedLines: scenario.suggestedLines,
+        });
     let scorecard: Scorecard = rules;
     if (simulation.ai_replies > 0 && c.env.AI) {
       try {
         const prospectLines = history.filter((row) => row.role === "prospect").map((row) => row.content);
         const raw = await c.env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-          messages: scoringMessages(scenario, traineeLines, prospectLines),
+          messages: scoringMessages(scenario, traineeLines, prospectLines, simulation.node_id),
           max_tokens: 700,
           temperature: 0.2,
         });
@@ -716,7 +741,7 @@ app.post("/api/simulations/:id/complete", async (c) => {
         );
       }
     }
-    scorecard = applyScoreCap(scorecard, traineeLines);
+    scorecard = applyScoreCap(scorecard, traineeLines, drill?.pick ?? null);
     const now = new Date().toISOString();
     await c.env.DB.prepare(
       `UPDATE simulations
@@ -1010,7 +1035,7 @@ function toTurn(row: MessageRow): { role: "trainee" | "prospect"; content: strin
 async function presentSimulation(db: D1Database, id: string) {
   const row = await db
     .prepare(
-      `SELECT id, scenario_id, status, ai_replies, script_replies, started_at, feedback_json
+      `SELECT id, scenario_id, status, node_id, ai_replies, script_replies, started_at, feedback_json
        FROM simulations WHERE id = ?`,
     )
     .bind(id)
@@ -1018,6 +1043,7 @@ async function presentSimulation(db: D1Database, id: string) {
       id: string;
       scenario_id: string;
       status: string;
+      node_id: string;
       ai_replies: number;
       script_replies: number;
       started_at: string;
@@ -1027,12 +1053,21 @@ async function presentSimulation(db: D1Database, id: string) {
   const scenario = getScenario(row.scenario_id);
   if (!scenario) throw new HttpError(404, "That scenario is no longer available.");
   const messages = await messageRows(db, id);
+  const drill = parseDrillNode(row.node_id);
   const publicScenario: PublicScenario = toPublicScenario(scenario);
+  if (drill) publicScenario.objectionFocus = drillObjectionFocus(drill.pick);
   return {
     id: row.id,
     status: row.status,
     startedAt: row.started_at,
     scenario: publicScenario,
+    drill: drill
+      ? {
+          mode: drill.pick.mode,
+          objections: drill.pick.ids,
+        }
+      : null,
+    scriptGuide: showsNepqScriptGuide(scenario.id),
     aiReplies: row.ai_replies,
     scriptReplies: row.script_replies,
     messages: messages.map((message) => ({

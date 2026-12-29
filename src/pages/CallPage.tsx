@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, initials, type Simulation } from "../api.ts";
+import { NepqScriptGuide } from "../NepqScriptGuide.tsx";
 import { ErrorNote, LevelPill, Loading, sourceLabel } from "../ui.tsx";
 import { VoiceCall } from "./VoiceCall.tsx";
 
@@ -17,6 +18,7 @@ export function CallPage() {
   const [sendError, setSendError] = useState("");
   const [failedText, setFailedText] = useState("");
   const [notice, setNotice] = useState("");
+  const [guideOpen, setGuideOpen] = useState(false);
   const requested = params.get("mode") === "call" ? "call" : params.get("mode") === "chat" ? "chat" : "";
   const mode = requested || (simulationId ? sessionStorage.getItem(`lp7-mode-${simulationId}`) : "") || "chat";
 
@@ -107,6 +109,7 @@ export function CallPage() {
           Practice script is on because Workers AI is not answering. The prospect follows a coaching script, and the scorecard uses the built-in rubric.
         </p>
       ) : null}
+      {simulation.scriptGuide ? <NepqScriptGuide open={guideOpen} onToggle={() => setGuideOpen((open) => !open)} /> : null}
       {mode === "call" ? (
         <VoiceCall simulation={simulation} onSimulation={setSimulation} onHangup={() => void hangUp()} ending={ending} />
       ) : (
