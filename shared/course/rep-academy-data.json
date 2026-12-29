@@ -2264,7 +2264,18 @@
             ],
             [
               "p",
-              "Agree → Find the real concern → Clarify → Engage → \"Let's suppose…\" → Commit"
+              "The six-step pattern (use on every objection)"
+            ],
+            [
+              "steps",
+              [
+                "Agree first (soft, easy): “That’s not a problem.” / “Yeah, I can do that for sure...”",
+                "Find the real concern (curious): “Just so I send you the right thing... what exactly are you looking for?”",
+                "Clarify (confused): “What do you mean by that?” / “I’m not sure I quite understand?”",
+                "Back to engagement (concerned): “How long has that been going on?” ... “Has that had an impact on you? In what way?”",
+                "Let’s suppose (curious, then pause): “Let’s suppose you’re on live and [coach] helps you fix [problem]... what do you see happening next?”",
+                "Commit to a next step (concerned, then silence): “Do you feel like this could be the... answer for you?” Book a seat or a set time, never just “I’ll call you.”"
+              ]
             ],
             [
               "table",
@@ -2274,42 +2285,190 @@
               ],
               [
                 [
-                  "\"I'll watch the replay\"",
-                  "\"For sure. What were you hoping to get out of it?\""
+                  "01 · “I’ll just watch the replay.”",
+                  "“Yeah, for sure, that’s not a problem. Just curious... what were you hoping to get out of the session?”"
                 ],
                 [
-                  "\"Call me back\"",
-                  "\"Not a problem. If you have your calendar handy…\""
+                  "02 · “I’m busy. Can you call me back?”",
+                  "“That’s not a problem. If you have your calendar handy, let’s book a specific time now... so you don’t have to chase me down, and vice versa. Would that work for you?”"
                 ],
                 [
-                  "\"No money\"",
-                  "\"If you did have the money, would this work for you?\""
+                  "03 · “I don’t have the money for it.”",
+                  "“I can appreciate that. Tell me, if you did have the money, is this something that would work for you?”"
                 ],
                 [
-                  "\"Think about it\"",
-                  "\"No problem. When will you have thought it over?\""
+                  "04 · “I need to think about it.”",
+                  "“That’s no problem at all. When do you think you’ll have thought it over?” Then book that exact time."
                 ],
                 [
-                  "\"Ask my spouse\"",
-                  "\"Makes sense. What do you think they'll want to know?\""
+                  "05 · “I need to talk to my spouse first.”",
+                  "“That makes sense. Just so I understand... what do you think they’ll want to know?”"
                 ],
                 [
-                  "\"Send me the link\"",
-                  "\"For sure. Just so I send the right thing… what exactly are you looking for?\""
+                  "06 · “Just send me the link / the info.”",
+                  "“Yeah, I can do that for sure. Just so I send the right thing... what exactly are you looking for?” Then start situation questions."
                 ],
                 [
-                  "\"Never helped before\"",
-                  "\"What happened with the last one?\""
+                  "07 · “Webinars never helped me.”",
+                  "“What happened with the last one?” ... “What do you mean by that?”"
                 ],
                 [
-                  "\"Is this legit?\"",
-                  "\"For sure. What specifically would you like to see?\""
+                  "08 · “Is this legit? Any testimonials?”",
+                  "“Yeah, I can send those for sure. Just so I send the right ones... what specifically would you like to see?”"
                 ],
                 [
-                  "\"Not interested\"",
-                  "\"No problem. What made you register in the first place?\""
+                  "09 · “I’m not interested.”",
+                  "“That’s not a problem... the session might not even be for you. Just curious, what made you register in the first place?”"
                 ]
               ]
+            ],
+            [
+              "obj",
+              "01 · “I’ll just watch the replay.”",
+              "",
+              [
+                [
+                  "Agree, then find the real concern",
+                  "“Yeah, for sure, that’s not a problem. Just curious... what were you hoping to get out of the session?”"
+                ],
+                [
+                  "Back to engagement",
+                  "“How long has that been going on?” ... “If you could fix that, what would that do for you... personally?”"
+                ],
+                [
+                  "Let’s suppose, then commit",
+                  "“Let’s suppose you’re on live and [coach] answers that for you directly... do you feel like that could be the... answer for you?”"
+                ]
+              ],
+              ""
+            ],
+            [
+              "obj",
+              "02 · “I’m busy. Can you call me back?”",
+              "",
+              [
+                [
+                  "Agree, then commit to a time",
+                  "“That’s not a problem. If you have your calendar handy, let’s book a specific time now... so you don’t have to chase me down, and vice versa. Would that work for you?”"
+                ],
+                [
+                  "If they miss the booked time",
+                  "If they miss the booked time, wait two minutes, then call: “Hey [name], it’s just [you] getting back to you.”"
+                ]
+              ],
+              ""
+            ],
+            [
+              "obj",
+              "03 · “I don’t have the money for it.”",
+              "",
+              [
+                [
+                  "Agree, then find the real concern",
+                  "“I can appreciate that. Tell me, if you did have the money, is this something that would work for you?”"
+                ],
+                [
+                  "When they say “Yeah, probably.”",
+                  "(“Yeah, probably.”) “How do you think you could resolve that... so you can [what they said they want]?”"
+                ]
+              ],
+              "Never drop the price or offer a free seat to save the call."
+            ],
+            [
+              "obj",
+              "04 · “I need to think about it.”",
+              "",
+              [
+                [
+                  "Agree, then book the time",
+                  "“That’s no problem at all. When do you think you’ll have thought it over?” Then book that exact time."
+                ],
+                [
+                  "Before you go",
+                  "“Before I go... what were you wanting to go over in your mind?” Their answer is the real objection, so run the pattern on it."
+                ]
+              ],
+              ""
+            ],
+            [
+              "obj",
+              "05 · “I need to talk to my spouse first.”",
+              "",
+              [
+                [
+                  "Agree, then find the real concern",
+                  "“That makes sense. Just so I understand... what do you think they’ll want to know?”"
+                ],
+                [
+                  "Let’s suppose",
+                  "“Let’s suppose they’re on board with it... what do you see happening next?”"
+                ],
+                [
+                  "Commit",
+                  "“Do you feel like it’d help if they joined the session with you?”"
+                ]
+              ],
+              ""
+            ],
+            [
+              "obj",
+              "06 · “Just send me the link / the info.”",
+              "",
+              [
+                [
+                  "Agree, then find the real concern",
+                  "“Yeah, I can do that for sure. Just so I send the right thing... what exactly are you looking for?” Then start situation questions."
+                ],
+                [
+                  "Let’s suppose",
+                  "“Let’s suppose you go through it and it’s what you’re looking for... what would you want the next step to be?”"
+                ]
+              ],
+              ""
+            ],
+            [
+              "obj",
+              "07 · “Webinars never helped me.”",
+              "",
+              [
+                [
+                  "Find the real concern, then clarify",
+                  "“What happened with the last one?” ... “What do you mean by that?”"
+                ],
+                [
+                  "Back to engagement",
+                  "“So I’m curious... what would need to be different this time?” ... “Why is that important to you now, though?”"
+                ]
+              ],
+              ""
+            ],
+            [
+              "obj",
+              "08 · “Is this legit? Any testimonials?”",
+              "",
+              [
+                [
+                  "Agree, then find the real concern",
+                  "“Yeah, I can send those for sure. Just so I send the right ones... what specifically would you like to see?”"
+                ],
+                [
+                  "Let’s suppose",
+                  "“Let’s pretend for a moment they show [coach] solving the same problem you have... where do you feel we should go from there?”"
+                ]
+              ],
+              "Approved proof only."
+            ],
+            [
+              "obj",
+              "09 · “I’m not interested.”",
+              "",
+              [
+                [
+                  "Agree, then find the real concern",
+                  "“That’s not a problem... the session might not even be for you. Just curious, what made you register in the first place?”"
+                ]
+              ],
+              "If they don’t re-engage, thank them and let them go."
             ],
             [
               "tip",
@@ -2364,7 +2523,7 @@
             {
               "q": "\"Think about it.\" What does the pocket card have you say first?",
               "o": [
-                "\"No problem. When will you have thought it over?\"",
+                "\"That’s no problem at all. When do you think you’ll have thought it over?\"",
                 "\"What's there to think about?\"",
                 "\"Is it the money?\"",
                 "\"I'll send you the link, then.\""

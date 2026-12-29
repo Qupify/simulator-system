@@ -1,3 +1,5 @@
+import { nepqPracticeCap } from "./nepq-scoring.ts";
+import type { NepqDrillPick } from "./nepq-objections.ts";
 import type { Scorecard } from "./types.ts";
 
 function discoveryQuestions(lines: string[]): number {
@@ -25,8 +27,8 @@ export function practiceCap(traineeLines: string[]): number {
   return 100;
 }
 
-export function applyScoreCap<T extends Scorecard>(card: T, traineeLines: string[]): T {
-  const cap = practiceCap(traineeLines);
+export function applyScoreCap<T extends Scorecard>(card: T, traineeLines: string[], pick?: NepqDrillPick | null): T {
+  const cap = pick ? nepqPracticeCap(traineeLines, pick) : practiceCap(traineeLines);
   if (card.overall <= cap) return card;
   const ratio = cap / Math.max(card.overall, 1);
   const scale = (value: number) => Math.max(0, Math.min(cap, Math.round(value * ratio)));

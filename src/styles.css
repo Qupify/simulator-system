@@ -537,6 +537,37 @@ button, input, textarea { font: inherit; color: inherit; }
 .status-in_progress { background: #f8ecdf; color: var(--copper-deep); }
 .status-not_started { background: var(--paper-2); color: var(--muted); }
 
+.nepq-drill-card { display: block; margin-bottom: 1rem; }
+.nepq-picker, .nepq-guide {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+.nepq-guide { margin: 0 0 1rem; }
+.nepq-guide-bar { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; }
+.nepq-guide-bar .quiet { margin: 0; }
+.nepq-guide-tabs, .nepq-objection-grid { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.8rem 0; }
+.nepq-objection-pick {
+  display: grid;
+  gap: 0.2rem;
+  text-align: left;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+  min-width: min(100%, 16rem);
+}
+.nepq-objection-pick.active { border-color: var(--copper); background: #f8ecdf; }
+.nepq-steps { padding-left: 1.2rem; }
+.nepq-steps p, .nepq-guide blockquote p { margin: 0.25rem 0 0.7rem; }
+.nepq-guide blockquote {
+  margin: 0 0 0.7rem;
+  border-left: 4px solid var(--copper);
+  padding: 0.2rem 0 0.2rem 0.8rem;
+}
+.nepq-guide blockquote span { color: var(--copper-deep); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+
 @media (max-width: 860px) {
   .join, .stat-row, .card-grid, .brief, .call-layout, .split, .people, .sandbox, .split-work { grid-template-columns: 1fr; }
   .sandbox-nav { flex-direction: row; overflow-x: auto; }
